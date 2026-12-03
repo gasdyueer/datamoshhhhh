@@ -93,17 +93,25 @@ class FlowModel:
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         torch.set_grad_enabled(False)
 
-        # torch>=2.6 默认 weights_only=True，加载不了这份旧 checkpoint
+        # torch>=2.6 默认 weights_only=True，加载不了这份旧 checkpoint；
+        # 权重是在 CUDA 上存的，纯 CPU 机器必须给 map_location 否则直接抛错
         orig = torch.load
-        torch.load = lambda *a, **k: orig(*a, **{**k, "weights_only": False})
+
+        def _patched_load(*a, **k):
+            k.setdefault("weights_only", False)
+            k.setdefault("map_location", self.device)
+            return orig(*a, **k)
+
+        torch.load = _patched_load
         try:
             sys.path.insert(0, str(self.root))
             from train_log.RIFE_HDv3 import Model  # noqa: E402
+
+            self.model = Model()
+            self.model.load_model(str(self.root / "train_log"), -1)
         finally:
             torch.load = orig
 
-        self.model = Model()
-        self.model.load_model(str(self.root / "train_log"), -1)
         self.model.eval()
         self.model.device()
         self.fp16 = fp16 and self.device.type == "cuda"

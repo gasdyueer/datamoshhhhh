@@ -1,0 +1,6 @@
+# 光流后端依赖
+# 有 NVIDIA 显卡就装 CUDA 版 torch（更快），否则 CPU 版也能跑
+numpy
+torch>=2.0
+torchvision
+Pillow
