@@ -26,7 +26,7 @@ export const Rendering = ({
   const [downloadName, setDownloadName] = useState("");
 
   return (
-    <Section name="Rendering">
+    <Section name="导出">
       <p>
         <NumberInput
           value={settings.width}
@@ -60,17 +60,14 @@ export const Rendering = ({
             setSettings({ width: settings.height, height: settings.width })
           }
         >
-          flip
+          宽高互换
         </button>
       </p>
 
       {segments.length === 0 || config === null ? (
-        <p>Please add segments in the timeline</p>
+        <p>请先在时间线里添加片段</p>
       ) : JSON.stringify(preprocessSettings) !== JSON.stringify(settings) ? (
-        <p>
-          Rendering settings differ from files settings, please reprocess the
-          files
-        </p>
+        <p>导出设置与素材处理设置不一致，请先重新处理文件</p>
       ) : (
         <div>
           <button
@@ -110,7 +107,7 @@ export const Rendering = ({
             }}
             disabled={rendering}
           >
-            render
+            渲染视频
           </button>
           {rendering && <progress value={progress} />}
         </div>
@@ -132,8 +129,8 @@ export const Rendering = ({
             />
           </p>
           <p>
-            <a download={downloadName} href={src}>
-              Download
+            <a className="link-button primary" download={downloadName} href={src}>
+              下载视频
             </a>
           </p>
         </>

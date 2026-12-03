@@ -1,7 +1,7 @@
 {
-  "name": "supermosh",
-  "private": true,
-  "version": "0.0.0",
+  "name": "datamoshhhhh",
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -14,7 +14,7 @@
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/types": "^0.12.4",
     "@ffmpeg/util": "^0.12.2",
-    "mediabunny": "link:..\\mediabunny",
+    "mediabunny": "^1.66.5",
     "mp4box": "^2.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

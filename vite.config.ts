@@ -12,8 +12,16 @@ export default defineConfig({
       "Cross-Origin-Opener-Policy": "same-origin",
       "Cross-Origin-Embedder-Policy": "require-corp",
     },
+    proxy: {
+      // 光流 datamosh 后端（flow_dmosh/server.py）
+      "/flow-api": {
+        target: "http://127.0.0.1:5198",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/flow-api/, ""),
+      },
+    },
   },
   build: {
-    outDir: "docs",
+    outDir: "dist",
   },
 });

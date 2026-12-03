@@ -33,26 +33,27 @@ export const FilesEditor = ({
   const [filesProgress, setFilesProgress] = useState(initialProgress);
 
   return (
-    <Section name="Files">
+    <Section name="素材">
       {vids.length === 0 ? (
-        <p>No video uploaded yet</p>
+        <p>还没有上传视频</p>
       ) : (
         <ul>
           {vids.map((vid) => (
             <li key={vid.name}>
-              {vid.name} ({(vid.chunks.length / FPS).toFixed(2)}s,{" "}
-              {vid.chunks.length} frames)
+              {vid.name}（{(vid.chunks.length / FPS).toFixed(2)} 秒，
+              {vid.chunks.length} 帧）
             </li>
           ))}
         </ul>
       )}
       <p>
-        <span>Upload video:</span>
-        <input
-          type="file"
-          accept="video/*,image/*"
-          multiple
-          onChange={async (evt) => {
+        <label className="file-picker">
+          <span>上传视频</span>
+          <input
+            type="file"
+            accept="video/*,image/*"
+            multiple
+            onChange={async (evt) => {
             setLoading(true);
             if (evt.target.files) {
               setFilesProgress({
@@ -90,9 +91,13 @@ export const FilesEditor = ({
             setLoading(false);
             setPreprocessSettings(settings);
             setFilesProgress(initialProgress);
-          }}
-          disabled={loading}
-        />
+            }}
+            disabled={loading}
+            hidden
+          />
+          <span className="picker-button">选择文件</span>
+        </label>
+        <span className="hint">支持多个视频或图片</span>
       </p>
       {JSON.stringify(preprocessSettings) !== JSON.stringify(settings) &&
         !!vids.length && (
@@ -122,14 +127,14 @@ export const FilesEditor = ({
                 setFilesProgress(initialProgress);
               }}
             >
-              Reprocess files
+              重新处理文件
             </button>
           </p>
         )}
       {loading && (
         <p>
           <span>
-            Processed {filesProgress.processed} of {filesProgress.total} files
+            已处理 {filesProgress.processed} / {filesProgress.total} 个文件
           </span>
           <br />
           <progress value={progress} />

@@ -27,3 +27,16 @@ BL_Proxy
 
 .netlify
 .personal
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 原作者仓库自带的 GitHub Pages 构建产物，不是本项目的源码
+docs/
+
+# 写给自己看的本地笔记，不发布
+本地版说明.md

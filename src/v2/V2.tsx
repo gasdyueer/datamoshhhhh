@@ -44,20 +44,14 @@ export const V2 = () => {
 
   return (
     <>
-      <div
-        style={{
-          border: "1px solid orange",
-          color: "orange",
-          margin: "8px",
-          padding: "8px",
-        }}
-      >
-        You are using the deprecated V2 version of the Supermosh Studio, kept
-        while Studio V3 is still in beta, but you are encouraged to try out the
-        (much!) faster <Link to="/v3">Studio V3</Link>
+      <div className="notice warning">
+        <span>
+          这是已停止维护的旧版编辑器，仅为兼容保留。建议改用速度更快的新版
+          <Link to="/v3">编辑器</Link>。
+        </span>
       </div>
       {loadingFfmpeg ? (
-        <div>Loading...</div>
+        <div className="notice">正在加载 ffmpeg…</div>
       ) : (
         <main className="Studio">
           <FilesEditor

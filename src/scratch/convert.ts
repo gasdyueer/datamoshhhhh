@@ -44,7 +44,7 @@ const conversion = await Conversion.init({
     codec: "avc",
     // Only works for a custom build of mediabunny, else is ignored and we hope for the best
     fullCodecString: "avc1.42c01f",
-  },
+  } as any,
 });
 if (!conversion.isValid) throw new Error("conv is not valid");
 // conversion.onProgress = (n) => console.log(`conv progress ${~~(100 * n)}%`);

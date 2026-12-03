@@ -1,17 +1,43 @@
 .Section {
-  border: 1px solid white;
-  padding: 8px;
   position: relative;
-  margin: 32px 0px 16px 0px;
-}
-.Section h1 {
-  position: absolute;
-  background-color: black;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px 24px 22px;
   margin: 0;
-  height: 16px;
-  top: -8px;
-  padding: 0 8px;
-  font-weight: normal;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.Section > h1 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.Section > div {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--fg-soft);
+}
+
+.Section p {
+  margin: 0;
+}
+
+.Section ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--fg-soft);
+}
+
+.Section li {
+  margin-bottom: 4px;
 }

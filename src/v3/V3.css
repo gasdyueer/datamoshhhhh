@@ -1,116 +1,345 @@
-.v3 > section:nth-child(3) {
-  margin-bottom: 10lh;
-}
+/* ---------- 编辑器网格 ---------- */
 
-.v3-drop-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.7);
-  border: 4px dashed white;
-  font-size: 2rem;
-  pointer-events: none;
+.v3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 24px;
+  max-width: 1600px;
+  margin: 0 auto;
+  align-items: start;
 }
 
 @media screen and (min-width: 1080px) {
   .v3 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    padding: 8px;
-  }
-  .v3 > section {
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   }
 
-  /* A — row 1, col 1 */
+  /* 文件 */
   .v3 > section:nth-child(1) {
     grid-row: 1;
     grid-column: 1;
   }
 
-  /* B — row 2, spans both columns */
+  /* 时间线：通栏 */
   .v3 > section:nth-child(2) {
     grid-row: 2;
     grid-column: 1 / -1;
   }
 
-  /* C — row 1, col 2 */
+  /* 导出：右栏，正常随页面滚动（不吸顶） */
   .v3 > section:nth-child(3) {
     grid-row: 1;
     grid-column: 2;
-    margin-bottom: 0;
   }
 }
 
-.inline-space {
-  display: flex;
-  gap: 1ch;
-  align-items: center;
-  flex-wrap: wrap;
+/* ---------- 面板 ---------- */
+
+.v3 > section {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 
 .section-heading {
-  background-color: rgba(255, 255, 255, 0.2);
-  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  padding: 20px 24px 0;
   margin: 0;
 }
 
 .section-body {
-  padding: 8px;
+  padding: 16px 24px 22px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
+}
+
+/* ---------- 行内组 ---------- */
+
+.inline-space {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--fg-soft);
+}
+
+.inline-space > span {
+  color: var(--fg-muted);
+}
+
+/* ---------- 媒体 / 片段卡片 ---------- */
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 24px 22px;
+}
+
+.clip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card.is-busy {
+  border-color: #c9e4f5;
+  background-color: #fbfdff;
+}
+
+.card.is-warning {
+  border-color: #f0e4c0;
+  background-color: #fefcf5;
+}
+
+.card.is-error {
+  border-color: #f5d3d4;
+  background-color: #fefafa;
 }
 
 .card {
   display: flex;
-  gap: 8px;
-  border-width: 1px;
-  border-style: solid;
-  padding: 8px;
+  gap: 16px;
+  align-items: flex-start;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  transition: box-shadow 200ms ease;
 }
-@media screen and (max-width: 900px) {
-  .card {
-    flex-direction: column;
-    align-items: start;
-  }
-}
-.clip-video {
-  width: 300px;
-  display: flex;
-  flex-direction: column;
-}
-@media screen and (max-width: 900px) {
-  .clip-video {
-    width: 100%;
-  }
+
+.card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.035);
 }
 
 .card > :nth-child(2) {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+@media screen and (max-width: 900px) {
+  .card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* 文件名：允许断行，不溢出 */
+.card > :nth-child(2) > :first-child {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.clip-video {
+  width: 200px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background-color: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+/* 帧号输入行不换行，避免"从第 0 帧到第 50 帧"被拆成两行 */
+.clip-controls .inline-space {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 6px;
+}
+
+/* 数字框在行内不参与拉伸，保持紧凑 */
+.clip-controls .inline-space input[type="number"] {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 6ch;
+}
+
+.clip-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ---------- 效果说明 ---------- */
+
+.effect-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 4px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--fg-soft);
+  background-color: var(--surface-sunken);
+  border-left: 2px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+
+.effect-doc p {
+  margin: 0;
+}
+
+.effect-doc-summary {
+  color: var(--fg);
+}
+
+.effect-doc-params {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.effect-doc-params > div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.effect-doc-params dt {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.effect-doc-params dd {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.effect-doc-tip {
+  color: var(--fg-muted);
+}
+
+@media screen and (max-width: 720px) {
+  .effect-doc-params > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+}
+
+.clip-video video {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-xs);
+  background-color: #0f0f0e;
+}
+
+@media screen and (max-width: 900px) {
+  .clip-video {
+    width: 100%;
+  }
+
+  .card {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .poster {
-  height: 4lh;
+  width: 88px;
+  height: 60px;
+  flex-shrink: 0;
   object-fit: cover;
+  border-radius: var(--radius-xs);
+  background-color: var(--surface-sunken);
 }
 
-.text-info {
-  color: var(--info);
+/* 时长 / 尺寸等元信息 */
+.card .meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg-muted);
 }
+
+/* ---------- 卡片右侧按钮组 ---------- */
+
+.card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.card-actions button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+/* ---------- 空状态 ---------- */
+
+.v3 .text-info {
+  color: var(--fg-muted);
+  font-size: 13px;
+  padding: 4px 0;
+}
+
+/* ---------- 导出预览 ---------- */
+
+.v3 .section-body > video,
+.render-preview {
+  display: block;
+  width: 100%;
+  max-height: 42vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background-color: #0f0f0e;
+}
+
+/* ---------- 拖放提示 ---------- */
+
+.v3-drop-overlay {
+  position: fixed;
+  inset: 16px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--surface);
+  background-color: rgba(17, 17, 17, 0.82);
+  backdrop-filter: blur(4px);
+  border: 1.5px dashed rgba(255, 255, 255, 0.5);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+/* ---------- 语义色沿用全局变量 ---------- */
 
 .text-warning {
   color: var(--warning);
+  font-size: 13px;
 }
 
 .text-error {
   color: var(--error);
+  font-size: 13px;
 }
 
 .text-success {
   color: var(--success);
+}
+
+.text-info {
+  color: var(--info);
 }

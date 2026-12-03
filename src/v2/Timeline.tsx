@@ -20,13 +20,13 @@ export const Timeline = ({
 }) => {
   const [preview, setPreview] = useState<null | { vid: Vid; i: number }>(null);
   return (
-    <Section name="Timeline">
+    <Section name="时间线">
       {vids.length === 0 ? (
-        <p>Please upload a video</p>
+        <p>请先上传视频</p>
       ) : (
         <>
           {segments.length === 0 ? (
-            <p>No segments defined</p>
+            <p>还没有定义片段</p>
           ) : (
             <div className="segments">
               {segments.map((s, i) => {
