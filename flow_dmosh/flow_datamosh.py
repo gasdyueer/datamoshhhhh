@@ -90,11 +90,13 @@ class FlowModel:
 
         self.torch = torch
         self.root = find_rife_root(str(rife_root) if rife_root else None)
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        # 用 device_count 而不是 is_available：后者在「装了驱动但看不到卡」
+        # （如 CUDA_VISIBLE_DEVICES 为空）时仍返回 True，会导致后面往 cuda 上搬
+        self.device = torch.device("cuda" if torch.cuda.device_count() > 0 else "cpu")
         torch.set_grad_enabled(False)
 
         # torch>=2.6 默认 weights_only=True，加载不了这份旧 checkpoint；
-        # 权重是在 CUDA 上存的，纯 CPU 机器必须给 map_location 否则直接抛错
+        # 权重存在 CUDA 上，CPU 机器不给 map_location 会直接抛错
         orig = torch.load
 
         def _patched_load(*a, **k):
@@ -113,7 +115,8 @@ class FlowModel:
             torch.load = orig
 
         self.model.eval()
-        self.model.device()
+        # 不用 model.device()：它按 torch.cuda.is_available() 判断，可能搬错
+        self.model.flownet.to(self.device)
         self.fp16 = fp16 and self.device.type == "cuda"
 
     # ---------------- 基础张量操作 ----------------
