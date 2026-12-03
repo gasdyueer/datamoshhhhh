@@ -54,24 +54,67 @@ npm run build        # 产物在 dist/
 > 不可用，视频处理会直接失败。
 
 
-## 光流后端（可选）
+## 光流后端（可选，只在本机跑）
 
-「光流推移」效果需要本机跑一个 Python 服务，用 Practical-RIFE 算光流、ffmpeg 编码。
+「光流推移」效果需要一个 Python 进程配合——用 Practical-RIFE 算稠密光流，再用 ffmpeg 编码。
 
-**不装这个也能用**——编辑器里其他三个效果完全正常，只是光流那道会提示「后端未启动」。
+**不装这个也能用。** 另外三个效果完全正常，只是选「光流推移」时前端会提示「后端未启动」。
+
+### 先说清楚：这不是一个能"部署"的服务
+
+后端地址写死为 `127.0.0.1:5198`，只能跑在你自己电脑上，别人访问不了。
+
+- 它不是给很多人共用的在线服务，而是你本地的一个辅助进程
+- 想做成云服务，得改成带队列的 HTTP 接口、配 GPU 服务器——那是另一个项目
+
+### 硬件要求：没有独立显卡基本不用考虑
+
+以下是实测速度（RTX 4060 Laptop / i7-12700H，纯推理耗时，不含 ffmpeg 编码和前端二次转换）：
+
+| 分辨率 | 有 N 卡 | 纯 CPU |
+| --- | --- | --- |
+| 480p | 约 0.09 秒/帧 | 约 0.3–0.6 秒/帧 |
+| 720p | 约 0.17 秒/帧 | 约 1.3 秒/帧 |
+
+换算成一段 **10 秒、30fps 的视频（300 帧）**：
+
+| 分辨率 | 有 N 卡 | 纯 CPU |
+| --- | --- | --- |
+| 480p | 约 25 秒 | 约 2–3 分钟 |
+| 720p | 约 50 秒 | 约 6 分钟 |
+
+纯 CPU 也能跑，但一次调参等的时间够你放弃这个功能三次。**建议有 N 卡再装。**
+
+### 安装步骤和三个坑
+
+会 Python 的人大概 20 分钟，跟着走：
 
 ```bash
-pip install torch numpy opencv-python
-git clone https://github.com/hzwer/Practical-RIFE
-# 下载权重放到 Practical-RIFE/train_log/flownet.pkl
+# 1. 装依赖（CPU 版 torch 约 200MB，CUDA 版 2.5GB+）
+pip install -r flow_dmosh/requirements.txt
 
+# 2. 拿 RIFE 代码和权重
+git clone https://github.com/hzwer/Practical-RIFE
+# 权重 flownet.pkl（24MB）不在仓库里，要去作者 Google Drive 下载
+# 放到 Practical-RIFE/train_log/flownet.pkl
+
+# 3. 装 ffmpeg，确保 `ffmpeg -version` 能跑
+ffmpeg -version
+
+# 4. 启动（前端会自动连上）
 export SUPERMOSH_RIFE_DIR=/path/to/Practical-RIFE
 python flow_dmosh/server.py --port 5198
 ```
 
-Windows 用户双击 `启动光流后端.bat`。详细说明见 [flow_dmosh/README.md](./flow_dmosh/README.md)。
+Windows 用户双击 `启动光流后端.bat`，它会先检查 torch 装没装。
 
-有 CUDA 显卡会快很多，纯 CPU 也能跑，就是慢。
+容易卡住的三处：
+
+- **权重不在仓库里** —— `flownet.pkl` 要单独下载，忘了这步会报「未找到 RIFE 权重」
+- **torch 版本选错** —— 有 N 卡要装 CUDA 版，装成 CPU 版会慢 7 倍且不报错
+- **ffmpeg 不在 PATH** —— Windows 上最常见，或者用 `SUPERMOSH_FFMPEG` 指定完整路径
+
+详细说明和算法原理见 [flow_dmosh/README.md](./flow_dmosh/README.md)。
 
 ## 技术栈
 

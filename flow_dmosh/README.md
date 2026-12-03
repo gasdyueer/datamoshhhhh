@@ -57,20 +57,33 @@ d_i = m_i * r_i + (1 - m_i) * v_{i+1}
 
 ## 环境依赖
 
-- Python 3.10+，装好 `torch`（有 CUDA 更好）、`numpy`、`opencv-python`
+- Python 3.10+
+- 本目录的 `requirements.txt`（`torch` / `torchvision` / `numpy` / `Pillow`）
+  - 有 N 卡请装 CUDA 版 torch，装成 CPU 版会慢约 7 倍且没有任何提示
 - [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) 仓库 + 权重 `train_log/flownet.pkl`
+  - **权重要单独下载**（约 24MB），不在 RIFE 仓库里
 - `ffmpeg`（在 PATH 里，或用 `SUPERMOSH_FFMPEG` 指定路径）
+
+```bash
+pip install -r requirements.txt
+export SUPERMOSH_RIFE_DIR=/path/to/Practical-RIFE
+python server.py --port 5198
+```
 
 RIFE 目录的查找顺序：`--rife` 参数 → 环境变量 `SUPERMOSH_RIFE_DIR` →
 本目录旁的 `Practical-RIFE/` → 当前目录下的 `Practical-RIFE/` → 家目录下的 `Practical-RIFE/`。
 
-```bash
-# 例子
-export SUPERMOSH_RIFE_DIR=/path/to/Practical-RIFE
-python flow_dmosh/server.py --port 5198
-```
+### 速度参考
 
-后端处理视频需要 GPU 才实用（CPU 也能跑，就是很慢）。
+实测单帧光流推理耗时（不含 ffmpeg 编码）：
+
+| 分辨率 | RTX 4060 Laptop | 纯 CPU |
+| --- | --- | --- |
+| 480p | 约 0.09 秒 | 约 0.3–0.6 秒 |
+| 720p | 约 0.17 秒 | 约 1.3 秒 |
+
+一段 10 秒 30fps（300 帧）的视频，纯 CPU 处理 720p 约需 6 分钟。
+**没有独立显卡的话这个功能基本不具备实用性。**
 
 ## 为什么后端输出要再过一遍浏览器的 convert
 
