@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "datamoshhhhh-native",
+      "version": "0.1.0",
+      "path": "ext/datamoshhhhh-native",
+      "module": "datamoshhhhh-native"
+    }
+  ]
+}
