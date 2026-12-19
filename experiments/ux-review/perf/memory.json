@@ -1,0 +1,14 @@
+{
+  "baseline_mb": 16.0,
+  "import5s": 1.11,
+  "after_5s_mb": 19.6,
+  "import20s": 1.11,
+  "after_20s_mb": 23.3,
+  "meta_20s": "600 帧 · 20.00 秒",
+  "after_delete_mb": 23.3,
+  "import5s_again": 0.4,
+  "before_export_mb": 19.8,
+  "after_export1_mb": 20.4,
+  "after_export2_mb": 20.5,
+  "video_src_changed": true
+}

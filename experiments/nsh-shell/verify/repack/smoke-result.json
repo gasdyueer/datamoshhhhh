@@ -1,0 +1,56 @@
+{
+  "checkedAt": "2026-12-19T12:26:41.954Z",
+  "pageTarget": {
+    "url": "http://127.0.0.1:60273/",
+    "title": "Supermosh — 浏览器里的 datamosh 编辑器"
+  },
+  "probe": {
+    "href": "http://127.0.0.1:60273/",
+    "title": "Supermosh — 浏览器里的 datamosh 编辑器",
+    "crossOriginIsolated": true,
+    "sharedArrayBuffer": "function",
+    "hasGpu": true,
+    "scripts": [
+      "http://127.0.0.1:60273/assets/index-CpfSCwwI.js"
+    ],
+    "fetched": [
+      {
+        "url": "http://127.0.0.1:60273/assets/index-CpfSCwwI.js",
+        "bytes": 1216316,
+        "hasDropFix": true
+      }
+    ],
+    "jsResources": [
+      "http://127.0.0.1:60273/assets/index-CpfSCwwI.js"
+    ],
+    "bodyText": "Supermosh 编辑器 旧版 GitHub 反馈问题 浏览器里的 datamosh 编辑器 Datamosh（数据摩西）是视频故障效果里最难掌握的一种，过去需要相当专业的技术功底才能做出来。 Supermosh 把它变成人人都能用的免费网页工具 —— 上传素材，排好时间线，直接导出视频。 开始制作 观看教程 旧版教程 · 发布公告 · 作者 Nino Filiu 什么是 datamosh？ 它利用 mp4 这类视频压缩算法的一个特性：只要不按原本的顺序播放帧，画面就会崩坏成故障效果。 和别的方案比呢？ 传统做法有两种：一是用命令行 ffmpeg 预处理，再拿二十年前的 avidemux 手",
+    "overlayExists": false
+  },
+  "editor": {
+    "href": "http://127.0.0.1:60273/v3",
+    "title": "Supermosh — 浏览器里的 datamosh 编辑器",
+    "overlayExists": false,
+    "bodyText": "Supermosh 编辑器 旧版 GitHub 反馈问题 ▲ datamoshhhhh 节点链 已保存 新建 打开 保存 另存为 新项目 · 编辑自动保存 光流引擎 · 已就绪 素材库 0 ＋ 添加视频 选择视频文件，或把视频拖进页面任意处。素材只是来源，不直接进成片。 还没有素材 点上方「添加视频」开始 节点链 · 顺序即渲染顺序 自动布局 · 连线由系统维护，插入 / ↑↓ 即可重排 · 不需要手工接线 一条链，从素材到成片 素材在"
+  },
+  "drop": {
+    "dragenterDefaultPrevented": true,
+    "dragoverDefaultPrevented": true,
+    "dropDefaultPrevented": true,
+    "overlayWhileOver": true,
+    "overlayText": "松开即可打开工程文件",
+    "hrefBeforeDrop": "http://127.0.0.1:60273/v3",
+    "hrefAfterDrop": "http://127.0.0.1:60273/v3",
+    "overlayAfterDrop": false,
+    "bodyTextAfterDrop": "Supermosh 编辑器 旧版 GitHub 反馈问题 ▲ datamoshhhhh 节点链 已保存 新建 打开 保存 另存为 草稿已自动保存 · 20:26 清空项目 光流引擎 · 已就绪 已打开工程「未命名工程」：1 个素材、1 个片段。（文件：drop-repack-check.dmproj.json） 还有 1 个素材需要重新绑定文件；可点「重新绑定文件」按同名自动匹配，或在素材卡上逐个选择。 上次成片只恢复了记录，文件需重新渲染后才能下载。 重新绑定文件 知道了 素材库 1 ＋ 添加视频 选择视频文件，或把视频拖进页面任意处。素材只是来源，不直接进成片。 test-small.mp4 20 帧 · 0.67 秒 · 1920×1080 需重新绑定 刷新后请重新选择原视频 重新选择文件 删除 素材只是来源，不直接进成片。 每个「接到链尾」都会生成一个片段节点；坏素材只禁用自己那一条按钮，不影响其他素材。 节点链 · 顺序即渲染顺序 自动布局 · 连线由系统维护，插入 / ↑↓ 即可重排 · 不需要手工接线 片段 1 test-small.mp4 0.67 秒 ↑ ↓ ⧉ ✕ "
+  },
+  "console": [],
+  "exceptions": [],
+  "logEntries": [
+    {
+      "level": "warning",
+      "source": "rendering",
+      "text": "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+      "url": "http://127.0.0.1:60273/assets/index-CpfSCwwI.js"
+    }
+  ]
+}

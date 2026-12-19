@@ -45,6 +45,24 @@
 - 移除 `docs/`（上游的 GitHub Pages 构建产物，非源码）
 - 补充 `.gitignore`（Python 缓存、`docs/`）
 
+### 5. v0.1 更新（2026-12）
+
+- **节点式编辑器**（`src/v3/`）：素材节点 → 片段节点链 → 输出节点，内嵌效果/参数，空态引导、
+  删除保护、草稿恢复、分阶段进度/取消/保留旧成片；拆分为 `V3.tsx`、`ClipNodeCard.tsx`、
+  `Inspector.tsx`、`OutputNode.tsx`、`SourceShelf.tsx`、`ParamField.tsx`、`model.ts` 等模块
+- **光流前端 WebGPU**：新增 `src/v3/flow/engine.ts`、`src/v3/flow/gpu.ts`，使用
+  `onnxruntime-web`（WebGPU EP）加载 `public/models/ifnet_dynamic.onnx` 推理，
+  `public/ort/` 为 ORT 运行时资源，并用 WebGPU warp/compose 重映射与 mediabunny 编码；
+  取代原先依赖 Python 进程的 `flow_dmosh/` 后端（旧后端与 `src/v3/flowApi.ts` 仅作历史保留）
+- **倒放**：片段节点新增 `reverse` 选项，逆向时间渲染，区间语义保持 `[from, to)`；
+  旧工程文件缺省正向，兼容加载
+- **工程文件**：新增 `src/v3/projectFile.ts`、`src/v3/projectIo.ts`、`src/v3/draftStorage.ts`，
+  支持 `.dmproj.json`（`format: "datamoshhhhh-project"`, `schemaVersion: 1`）保存/加载与迁移、
+  File System Access API 原子写入及降级下载、`localStorage` 双槽草稿
+- **Windows 桌面壳**：新增 `desktop/`（nsh + WebView2；Rust 本地静态服务器带 COOP/COEP，
+  `desktop/build-windows.ps1` 构建打包）
+- **验证记录**：`experiments/` 下保存设计文档、验证脚本与报告（大体积产物不入库）
+
 ## 素材说明
 
 以下文件来自上游仓库，版权归原作者：

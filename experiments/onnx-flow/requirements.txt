@@ -1,0 +1,9 @@
+# Tested with Python 3.12 (Python 3.12) and torch 2.7.1+cu128 already installed.
+# Reuse torch from the system interpreter:
+#   python -m venv --system-site-packages .venv
+#   .venv/Scripts/python -m pip install -r requirements.txt
+onnx
+onnxruntime-gpu==1.20.2
+numpy
+# only used by compare_onnx.py to read real frames from s3/*.mp4
+opencv-python

@@ -1,0 +1,73 @@
+{
+  "model": "experiments/onnx-flow/ifnet_dynamic.onnx",
+  "cases": [
+    {
+      "id": "real_480x270",
+      "kind": "real",
+      "w": 480,
+      "h": 270,
+      "ph": 320,
+      "pw": 512,
+      "frames": [
+        "real_480x270_f0.u8",
+        "real_480x270_f1.u8"
+      ],
+      "ref": "ref_real_480x270.f32",
+      "input_sum": 108700.0098940162,
+      "input_sumsq": 56742.811222533484,
+      "ref_abs_max": 3.0589823722839355,
+      "ref_abs_mean": 0.12965808808803558
+    },
+    {
+      "id": "random_480x270",
+      "kind": "random",
+      "w": 480,
+      "h": 270,
+      "ph": 320,
+      "pw": 512,
+      "seeds": [
+        12345,
+        67890
+      ],
+      "ref": "ref_random_480x270.f32",
+      "input_sum": 388732.2590123415,
+      "input_sumsq": 259105.3055437579,
+      "ref_abs_max": 16.29633331298828,
+      "ref_abs_mean": 5.762293815612793
+    },
+    {
+      "id": "real_1280x720",
+      "kind": "real",
+      "w": 1280,
+      "h": 720,
+      "ph": 768,
+      "pw": 1280,
+      "frames": [
+        "real_1280x720_f0.u8",
+        "real_1280x720_f1.u8"
+      ],
+      "ref": "ref_real_1280x720.f32",
+      "input_sum": 772006.4302248531,
+      "input_sumsq": 402339.0862288047,
+      "ref_abs_max": 8.223638534545898,
+      "ref_abs_mean": 0.7429898381233215
+    },
+    {
+      "id": "random_1280x720",
+      "kind": "random",
+      "w": 1280,
+      "h": 720,
+      "ph": 768,
+      "pw": 1280,
+      "seeds": [
+        12345,
+        67890
+      ],
+      "ref": "ref_random_1280x720.f32",
+      "input_sum": 2764923.723611772,
+      "input_sumsq": 1843389.478223912,
+      "ref_abs_max": 26.157691955566406,
+      "ref_abs_mean": 7.383607387542725
+    }
+  ]
+}

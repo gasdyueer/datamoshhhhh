@@ -1,0 +1,41 @@
+{
+  "href": "http://127.0.0.1:59219/",
+  "title": "Supermosh — 浏览器里的 datamosh 编辑器",
+  "crossOriginIsolated": true,
+  "sab": "function",
+  "coop": "same-origin",
+  "coep": "require-corp",
+  "hasGpu": true,
+  "adapter": {
+    "info": {
+      "vendor": "nvidia",
+      "architecture": "lovelace",
+      "device": "",
+      "description": ""
+    },
+    "fallback": false,
+    "features": [
+      "depth32float-stencil8",
+      "rg11b10ufloat-renderable",
+      "texture-formats-tier1",
+      "bgra8unorm-storage",
+      "texture-compression-bc",
+      "dual-source-blending",
+      "core-features-and-limits",
+      "float32-filterable",
+      "indirect-first-instance",
+      "float32-blendable",
+      "atomic-vec2u-min-max",
+      "subgroup-size-control"
+    ]
+  },
+  "adapterError": null,
+  "device": true,
+  "deviceError": null,
+  "fs": {
+    "save": "function",
+    "open": "function"
+  },
+  "buttons": 0,
+  "text": "Supermosh 编辑器 旧版 GitHub 反馈问题 浏览器里的 datamosh 编辑器 Datamosh（数据摩西）是视频故障效果里最难掌握的一种，过去需要相当专业的技术功底才能做出来。 Supermosh 把它变成人人都能用的免费网页工具 —— 上传素材，排好时间线，直接导出视频。 开始制作 观看教程 旧版教程 · 发布公告 · 作者 Nino Filiu 什么是 datamosh？ 它利用 mp4 这类视频压缩算法的一个特性：只要不按原本的顺序播放帧，画面就会崩坏成故障效果。 和别的方案比呢？ 传统做法"
+}

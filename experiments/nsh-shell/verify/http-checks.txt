@@ -1,0 +1,45 @@
+=== HEAD / ===
+HTTP/1.1 200 OK
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: same-origin
+Content-Type: text/html; charset=utf-8
+Accept-Ranges: bytes
+=== HEAD /v3 (SPA fallback) ===
+HTTP/1.1 200 OK
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: same-origin
+Content-Type: text/html; charset=utf-8
+=== HEAD /ffmpeg-core.wasm ===
+HTTP/1.1 200 OK
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: same-origin
+Content-Type: application/wasm
+Content-Length: 32232419
+=== HEAD /models/ifnet_dynamic.onnx ===
+HTTP/1.1 200 OK
+Content-Type: application/onnx
+Content-Length: 22786227
+=== Range bytes=0-9 index.html ===
+HTTP/1.1 206 Partial Content
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: same-origin
+Content-Length: 10
+Content-Range: bytes 0-9/809
+=== traversal ===
+400
+400
+=== 404 headers ===
+HTTP/1.1 404 Not Found
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: same-origin
+=== 416 headers ===
+HTTP/1.1 416 Range Not Satisfiable
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: same-origin
+Content-Range: bytes */809

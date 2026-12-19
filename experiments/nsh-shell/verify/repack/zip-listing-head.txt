@@ -1,0 +1,22 @@
+Archive:  /e/nsh-builds/datamoshhhhh/windows/datamoshhhhh.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+ 33193984  2026-12-19 20:25   datamoshhhhh/datamoshhhhh.exe
+ 22462304  2026-12-19 15:26   datamoshhhhh/dxcompiler.dll
+     1979  2026-12-19 15:26   datamoshhhhh/dxcompiler.LICENSE-LLVM.txt
+     1093  2026-12-19 15:26   datamoshhhhh/dxcompiler.LICENSE-MIT.txt
+    13163  2026-12-19 15:26   datamoshhhhh/dxcompiler.LICENSE-MS.txt
+    16958  2026-05-17 13:29   datamoshhhhh/dist/favicon.ico
+   111819  2026-12-03 10:53   datamoshhhhh/dist/ffmpeg-core.js
+ 32232419  2026-12-03 10:53   datamoshhhhh/dist/ffmpeg-core.wasm
+      809  2026-12-19 20:25   datamoshhhhh/dist/index.html
+       23  2026-12-03 10:53   datamoshhhhh/dist/_redirects
+  1232255  2026-12-19 20:25   datamoshhhhh/dist/assets/index-CpfSCwwI.js
+    36959  2026-12-19 20:25   datamoshhhhh/dist/assets/index-D-RzfUD0.css
+     2585  2026-12-19 20:25   datamoshhhhh/dist/assets/worker-BzJKLsK6.js
+ 22786227  2026-12-19 18:27   datamoshhhhh/dist/models/ifnet_dynamic.onnx
+    53457  2026-12-19 18:27   datamoshhhhh/dist/ort/ort-wasm-simd-threaded.asyncify.mjs
+ 28747738  2026-12-19 18:27   datamoshhhhh/dist/ort/ort-wasm-simd-threaded.asyncify.wasm
+    70742  2026-12-19 18:44   datamoshhhhh/dist/ort/ort.webgpu.min.mjs
+      151  2026-12-19 20:25   datamoshhhhh/nsh/app.json
+     4067  2026-12-19 20:25   datamoshhhhh/nsh/bundle.nshc

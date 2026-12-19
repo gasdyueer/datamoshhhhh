@@ -1,0 +1,2524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>datamoshhhhh · 节点链编辑器原型</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --surface-sunken: #f7f6f3;
+  --surface-hover: #f0efea;
+  --border: #e8e6e1;
+  --border-strong: #d8d5ce;
+  --fg: #1a1a18;
+  --fg-soft: #4a4a45;
+  --fg-muted: #787774;
+  --fg-faint: #a3a29d;
+  --accent: #111111;
+  --accent-fg: #ffffff;
+  --success: #2f6b3a;
+  --success-bg: #edf5ed;
+  --warning: #8f5b00;
+  --warning-bg: #fbf3db;
+  --error: #a12b29;
+  --error-bg: #fdebec;
+  --info: #1f6c9f;
+  --info-bg: #e8f4fd;
+  --select: #111111;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-xs: 7px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --shadow-sm: 0 1px 2px rgba(20, 18, 14, .04), 0 2px 8px rgba(20, 18, 14, .03);
+  --shadow-md: 0 10px 28px rgba(20, 18, 14, .09), 0 1px 2px rgba(20, 18, 14, .05);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+h1, h2, h3, p { margin: 0; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--fg-muted); }
+.faint { color: var(--fg-faint); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- buttons / inputs ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 12px; border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong); background: var(--surface);
+  font-size: 12.5px; line-height: 1.2; transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--fg-faint); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 2px solid #2f6bff; outline-offset: 2px;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.primary:hover:not(:disabled) { background: #2b2b28; border-color: #2b2b28; }
+.btn.ghost { background: transparent; }
+.btn.small { padding: 5px 9px; font-size: 12px; }
+.btn.big { padding: 10px 18px; font-size: 13.5px; font-weight: 600; }
+.btn.danger { color: var(--error); border-color: #e9c3c1; background: #fffafa; }
+.btn.danger:hover { background: var(--error-bg); }
+.btn:disabled { opacity: .45; }
+.icon-btn {
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; background: transparent; border-radius: 6px; color: var(--fg-muted);
+  font-size: 13px; line-height: 1;
+}
+.icon-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg); border-color: var(--border); }
+.icon-btn:disabled { opacity: .3; }
+.icon-btn.danger:hover { color: var(--error); background: var(--error-bg); }
+select {
+  border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius-xs);
+  padding: 5px 8px; font-size: 12.5px; max-width: 100%;
+}
+input[type="number"] {
+  border: 1px solid var(--border-strong); background: var(--surface); border-radius: 6px;
+  padding: 3px 6px; font-family: var(--font-mono); font-size: 12px; text-align: right;
+  width: 64px; font-variant-numeric: tabular-nums;
+}
+input[type="number"]:focus { border-color: var(--fg-muted); }
+input[type="range"] { accent-color: #1a1a18; cursor: pointer; }
+
+/* ---------- topbar ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 20px; min-height: 54px;
+  background: rgba(255, 255, 255, .88); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 14px; letter-spacing: -.01em; white-space: nowrap; }
+.logo {
+  width: 24px; height: 24px; border-radius: 7px; background: var(--fg); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+}
+.tag {
+  font-size: 10.5px; font-weight: 500; letter-spacing: .04em; color: var(--fg-muted);
+  border: 1px solid var(--border-strong); border-radius: 99px; padding: 2px 8px;
+}
+.draft-status { margin-left: 8px; font-size: 12px; color: var(--fg-muted); white-space: nowrap; }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.flow-wrap { position: relative; }
+.flow-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px;
+  border-radius: 99px; border: 1px solid var(--border-strong); background: var(--surface);
+  font-size: 12px; white-space: nowrap; transition: background 140ms ease, border-color 140ms ease;
+}
+.flow-pill:hover { background: var(--surface-hover); }
+.flow-pill .flow-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-faint); flex: none; }
+.flow-pill.down { color: var(--fg-soft); }
+.flow-pill.down .flow-dot { background: #c49a45; }
+.flow-pill.up { color: var(--success); border-color: #c4dcc6; background: var(--success-bg); }
+.flow-pill.up .flow-dot { background: #3b8a4a; box-shadow: 0 0 0 3px rgba(59, 138, 74, .14); }
+.flow-pill.checking .flow-dot { background: #c49a45; animation: pulse 800ms ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: .35; } to { opacity: 1; } }
+
+.popover {
+  position: absolute; right: 0; top: calc(100% + 10px); width: 310px; z-index: 80;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: var(--shadow-md); padding: 14px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.popover.hidden { display: none; }
+.pop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.pop-copy { font-size: 12px; color: var(--fg-muted); line-height: 1.6; }
+.pop-status {
+  font-size: 12px; padding: 8px 10px; border-radius: var(--radius-xs);
+  background: var(--surface-sunken); border: 1px solid var(--border); font-family: var(--font-mono);
+}
+.pop-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ---------- workspace ---------- */
+.workspace {
+  display: grid; grid-template-columns: 286px minmax(0, 1fr) 344px;
+  gap: 16px; padding: 16px 20px 60px; max-width: 1720px; margin: 0 auto;
+  align-items: start;
+}
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 13px 14px 10px;
+}
+.panel-title {
+  font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted);
+  display: flex; align-items: center; gap: 7px;
+}
+.count-chip {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); background: var(--surface-sunken);
+  border: 1px solid var(--border); border-radius: 99px; padding: 1px 7px; letter-spacing: 0;
+}
+.sources-panel { position: sticky; top: 70px; max-height: calc(100vh - 86px); overflow: auto; }
+.inspector-panel { position: sticky; top: 70px; max-height: calc(100vh - 86px); overflow: auto; }
+.sources-body { padding: 0 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- sources ---------- */
+.import-btn { width: 100%; justify-content: center; }
+.source-hint { font-size: 11.5px; color: var(--fg-muted); line-height: 1.6; }
+.media-card {
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px;
+  display: flex; gap: 10px; background: var(--surface); transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.media-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+.media-card.is-error { border-color: #efd0cf; background: #fffafa; }
+.media-card.is-mismatch { border-color: #eddfb9; background: #fffdf6; }
+.media-thumb { width: 76px; height: 50px; flex: none; border-radius: 5px; overflow: hidden; background: #14121c; }
+.media-thumb canvas { display: block; width: 100%; height: 100%; }
+.media-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.media-name { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
+.media-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); line-height: 1.45; }
+.media-status { font-size: 11px; color: var(--fg-soft); }
+.media-status.err { color: var(--error); line-height: 1.45; }
+.media-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.media-actions .btn.small { padding: 4px 7px; font-size: 11px; }
+.progress-track { height: 4px; background: var(--surface-hover); border-radius: 99px; overflow: hidden; margin: 2px 0 1px; }
+.progress-track > span { display: block; height: 100%; background: var(--fg); border-radius: 99px; transition: width 150ms linear; }
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 500;
+  border-radius: 99px; padding: 1px 7px; line-height: 1.6; white-space: nowrap;
+}
+.badge.ok { color: var(--success); background: var(--success-bg); }
+.badge.warn { color: var(--warning); background: var(--warning-bg); }
+.badge.err { color: var(--error); background: var(--error-bg); }
+.badge.info { color: var(--info); background: var(--info-bg); }
+.badge.neutral { color: var(--fg-muted); background: var(--surface-sunken); border: 1px solid var(--border); }
+
+/* ---------- stage / chain ---------- */
+.stage { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.stage-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 2px 4px;
+}
+.stage-title { font-size: 13px; font-weight: 650; }
+.stage-sub { font-size: 11.5px; color: var(--fg-muted); }
+.chain { display: flex; flex-direction: column; align-items: stretch; }
+
+.node {
+  position: relative; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
+  transition: border-color 140ms ease, box-shadow 160ms ease;
+}
+.node:hover { border-color: var(--border-strong); }
+.node.selected {
+  border-color: var(--select);
+  box-shadow: 0 0 0 1px var(--select), var(--shadow-md);
+}
+.node.dragging { opacity: .45; }
+.node.drop-before::before, .node.drop-after::after {
+  content: ""; position: absolute; left: 10px; right: 10px; height: 3px; border-radius: 99px;
+  background: #2f6bff; pointer-events: none;
+}
+.node.drop-before::before { top: -9px; }
+.node.drop-after::after { bottom: -9px; }
+
+.node-head {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.drag-handle {
+  cursor: grab; color: var(--fg-faint); font-size: 13px; letter-spacing: -2px;
+  padding: 2px 4px; border-radius: 5px; user-select: none; flex: none;
+}
+.drag-handle:hover { background: var(--surface-hover); color: var(--fg-soft); }
+.drag-handle:active { cursor: grabbing; }
+.node-index {
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: .02em;
+  color: var(--fg-soft); background: var(--surface-sunken); border: 1px solid var(--border);
+  border-radius: 6px; padding: 1px 6px; flex: none; white-space: nowrap;
+}
+.node.selected .node-index { background: var(--fg); color: #fff; border-color: var(--fg); }
+.node-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dur-badge {
+  font-family: var(--font-mono); font-size: 11px; color: var(--fg-soft);
+  background: var(--surface-sunken); border-radius: 99px; padding: 1px 8px; white-space: nowrap; flex: none;
+}
+.node-actions { margin-left: auto; display: flex; align-items: center; gap: 1px; flex: none; }
+
+.node-body { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 14px; padding: 13px 14px 10px; }
+.node-preview { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.node-thumb { position: relative; border-radius: 8px; overflow: hidden; background: #14121c; aspect-ratio: 16 / 9; }
+.node-thumb canvas { display: block; width: 100%; height: 100%; }
+.thumb-badge {
+  position: absolute; left: 6px; top: 6px; font-size: 10px; padding: 1px 6px; border-radius: 5px;
+  background: rgba(15, 13, 20, .68); color: #fff; backdrop-filter: blur(4px);
+}
+.thumb-badge.warn { background: rgba(143, 91, 0, .86); }
+.mini-range { position: relative; height: 5px; border-radius: 99px; background: var(--surface-hover); overflow: hidden; }
+.mini-range-fill { position: absolute; top: 0; bottom: 0; background: var(--fg); border-radius: 99px; opacity: .72; }
+.mini-range-mark { position: absolute; top: -2px; width: 2px; height: 9px; background: var(--fg); }
+.mini-range-labels { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--fg-muted); }
+.preview-note { font-size: 10.5px; color: var(--fg-faint); line-height: 1.45; }
+
+.node-controls { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.control-row > label { color: var(--fg-muted); font-size: 11.5px; flex: none; }
+.control-row select { flex: 1; min-width: 120px; }
+.effect-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.effect-chip {
+  border: 1px solid var(--border-strong); background: var(--surface); border-radius: 7px;
+  padding: 4px 9px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.effect-chip:hover { background: var(--surface-hover); }
+.effect-chip.active { background: var(--fg); border-color: var(--fg); color: #fff; }
+.effect-chip .chip-dot { width: 5px; height: 5px; border-radius: 50%; background: #c49a45; }
+.effect-chip.active .chip-dot { background: #ffd28a; }
+
+.params-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.param {
+  display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 5px;
+  background: var(--surface-sunken); border: 1px solid transparent; border-radius: 8px; min-width: 0;
+}
+.param.is-clamped { border-color: #eddfb9; background: var(--warning-bg); }
+.param-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.param-head label { font-size: 11px; color: var(--fg-soft); font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.param input[type="number"] { width: 58px; padding: 1px 5px; font-size: 11.5px; border-color: transparent; background: rgba(255,255,255,.85); }
+.param input[type="number"]:focus { border-color: var(--fg-muted); background: #fff; }
+.param input[type="range"] { width: 100%; height: 16px; margin: 0; }
+.param-hint { display: flex; justify-content: space-between; gap: 6px; font-size: 10px; color: var(--fg-muted); line-height: 1.35; min-height: 13px; }
+.param-hint .param-note.warn { color: var(--warning); font-weight: 550; }
+.param-hint .param-range { font-family: var(--font-mono); color: var(--fg-faint); white-space: nowrap; }
+
+.common-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.inline-field { display: inline-flex; align-items: center; gap: 6px; color: var(--fg-soft); font-size: 11.5px; }
+.inline-field input[type="number"] { width: 52px; }
+.checkbox-field { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 11.5px; color: var(--fg-soft); }
+.checkbox-field input { accent-color: #111; margin: 0; }
+
+.doc-inline { font-size: 11.5px; color: var(--fg-soft); border-top: 1px dashed var(--border); padding-top: 7px; }
+.doc-inline summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; color: var(--fg-muted); }
+.doc-inline summary::-webkit-details-marker { display: none; }
+.doc-inline summary::before { content: "？"; width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--border-strong); display: inline-flex; align-items: center; justify-content: center; font-size: 9px; flex: none; }
+.doc-inline[open] summary { color: var(--fg-soft); margin-bottom: 5px; }
+.doc-inline-body { line-height: 1.6; padding-left: 21px; display: flex; flex-direction: column; gap: 4px; }
+.doc-inline-body b { color: var(--fg); font-weight: 600; }
+
+.callout {
+  display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border-radius: 9px;
+  font-size: 11.5px; line-height: 1.5; border: 1px solid transparent;
+}
+.callout.warn { background: var(--warning-bg); border-color: #eee0b8; color: #6b4a08; }
+.callout.err { background: var(--error-bg); border-color: #f3cfcd; color: #7c2422; }
+.callout.info { background: var(--info-bg); border-color: #cfe7f8; color: #175578; }
+.callout strong { font-weight: 650; }
+.callout-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.callout-actions .btn { padding: 3px 8px; font-size: 11px; }
+
+.node-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 6px 14px 10px; font-size: 11px; color: var(--fg-muted);
+}
+.node-foot .foot-warn { color: var(--warning); }
+.node-foot .foot-out { font-family: var(--font-mono); font-size: 11px; color: var(--fg-soft); margin-left: auto; white-space: nowrap; }
+
+.node-port {
+  position: absolute; left: 50%; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--border-strong); transform: translateX(-50%);
+  z-index: 2;
+}
+.node-port.top { top: -5px; }
+.node-port.bottom { bottom: -5px; }
+.node.selected > .node-port { border-color: var(--fg); }
+.chain-first .node-port.top { display: none; }
+.connector { position: relative; height: 30px; display: flex; align-items: center; justify-content: center; }
+.connector::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--border-strong); transform: translateX(-50%); }
+.conn-insert {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg-muted);
+  border-radius: 99px; padding: 2px 10px; font-size: 10.5px; line-height: 1.5;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.conn-insert:hover { color: var(--fg); border-color: var(--fg-faint); background: var(--surface-hover); }
+
+/* ---------- empty state ---------- */
+.empty-card {
+  background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius);
+  padding: 34px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px;
+}
+.empty-card.dragover { border-color: var(--fg); background: #fbfbf9; }
+.empty-icon { width: 46px; height: 46px; border-radius: 13px; background: var(--surface-sunken); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+.empty-title { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+.empty-copy { font-size: 12.5px; color: var(--fg-muted); max-width: 430px; line-height: 1.7; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 560px; }
+.step {
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-sunken);
+  padding: 10px 10px; text-align: left; display: flex; flex-direction: column; gap: 2px;
+}
+.step.is-done { background: var(--surface); }
+.step.is-active { background: var(--surface); border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+.step-num { font-family: var(--font-mono); font-size: 10px; color: var(--fg-muted); }
+.step-name { font-size: 12px; font-weight: 600; }
+.step-desc { font-size: 11px; color: var(--fg-muted); line-height: 1.45; }
+.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.empty-foot { font-size: 11.5px; color: var(--fg-faint); }
+.timeline-empty { padding: 24px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.timeline-empty p { font-size: 12.5px; color: var(--fg-muted); }
+
+.add-node-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 0 2px; flex-wrap: wrap; }
+.add-node-btn {
+  border: 1px dashed var(--border-strong); background: transparent; color: var(--fg-soft);
+  border-radius: 99px; padding: 6px 16px; font-size: 12px;
+}
+.add-node-btn:hover:not(:disabled) { background: var(--surface); border-color: var(--fg-muted); color: var(--fg); }
+.add-node-btn:disabled { opacity: .4; }
+.add-node-row .muted { font-size: 11px; }
+
+/* ---------- output node ---------- */
+.output-node { background: #fcfcfa; }
+.output-node.selected { background: #fff; }
+.output-node .node-index { background: var(--fg); color: #fff; border-color: var(--fg); }
+.output-body { padding: 13px 14px 12px; display: flex; flex-direction: column; gap: 11px; }
+.output-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.output-top > label { font-size: 11.5px; color: var(--fg-muted); }
+.total-block { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.total-time { font-size: 24px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.total-meta { font-size: 12px; color: var(--fg-muted); font-family: var(--font-mono); }
+.render-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.render-row .hint { font-size: 11.5px; color: var(--fg-muted); }
+
+.render-progress { display: flex; flex-direction: column; gap: 9px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.render-stages { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--fg-faint); }
+.stage-item { display: inline-flex; align-items: center; gap: 5px; }
+.stage-item .sdot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); }
+.stage-item.active { color: var(--fg); font-weight: 600; }
+.stage-item.active .sdot { background: var(--fg); animation: pulse 700ms ease-in-out infinite alternate; }
+.stage-item.done { color: var(--success); }
+.stage-item.done .sdot { background: #3b8a4a; }
+.progress-line { display: flex; align-items: center; gap: 10px; }
+.progress-bar { flex: 1; height: 7px; border-radius: 99px; background: var(--surface-hover); overflow: hidden; }
+.progress-bar > span { display: block; height: 100%; background: var(--fg); border-radius: 99px; transition: width 120ms linear; }
+.progress-pct { font-family: var(--font-mono); font-size: 12px; width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.progress-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; color: var(--fg-muted); flex-wrap: wrap; }
+
+.result-card {
+  display: flex; gap: 12px; border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px; background: var(--surface); align-items: flex-start; flex-wrap: wrap;
+}
+.result-thumb { width: 148px; flex: none; border-radius: 7px; overflow: hidden; background: #14121c; aspect-ratio: 16/9; }
+.result-thumb canvas { display: block; width: 100%; height: 100%; }
+.result-info { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 5px; }
+.result-title { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.result-meta { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); }
+.result-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.reencode { font-size: 11.5px; color: var(--fg-muted); margin-top: 2px; }
+.reencode summary { cursor: pointer; }
+.reencode-body { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 6px; }
+.reencode-body select { font-size: 11.5px; padding: 3px 6px; }
+
+/* ---------- inspector ---------- */
+.insp-body { padding: 0 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.insp-preview { position: relative; border-radius: 10px; overflow: hidden; background: #14121c; aspect-ratio: 16/9; }
+.insp-preview canvas { display: block; width: 100%; height: 100%; }
+.insp-overlay {
+  position: absolute; font-size: 10.5px; padding: 2px 7px; border-radius: 5px;
+  background: rgba(15, 13, 20, .64); color: #fff; backdrop-filter: blur(4px); line-height: 1.55;
+}
+.insp-overlay.tl { left: 8px; top: 8px; }
+.insp-overlay.tr { right: 8px; top: 8px; }
+.insp-overlay.bl { left: 8px; bottom: 8px; font-family: var(--font-mono); }
+.insp-playbar { display: flex; align-items: center; gap: 8px; }
+.insp-playbar input[type="range"] { flex: 1; min-width: 0; }
+.insp-playbar .mono { font-size: 10.5px; color: var(--fg-muted); white-space: nowrap; }
+.range-block { display: flex; flex-direction: column; gap: 5px; padding: 9px 10px; background: var(--surface-sunken); border-radius: 9px; }
+.range-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--fg-soft); }
+.range-labels b { font-family: var(--font-mono); font-weight: 600; color: var(--fg); }
+.range-track { position: relative; height: 8px; border-radius: 99px; background: #e8e5de; overflow: hidden; }
+.range-fill { position: absolute; top: 0; bottom: 0; background: var(--fg); opacity: .78; border-radius: 99px; }
+.range-mark { position: absolute; top: -2px; width: 2px; height: 12px; background: #fff; }
+.range-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--fg-muted); font-family: var(--font-mono); }
+.insp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 10px; }
+.insp-kv { background: var(--surface-sunken); border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.insp-kv .k { font-size: 10px; color: var(--fg-muted); }
+.insp-kv .v { font-size: 12px; font-weight: 550; overflow-wrap: anywhere; }
+.insp-kv .v.mono { font-size: 11px; }
+.doc-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 11px; background: var(--surface); font-size: 11.5px; color: var(--fg-soft); line-height: 1.6; }
+.doc-card summary { cursor: pointer; font-weight: 600; color: var(--fg); font-size: 12px; }
+.doc-card .doc-summary { margin-top: 7px; }
+.doc-card dl { margin: 7px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.doc-card dl > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px; }
+.doc-card dt { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg); white-space: nowrap; }
+.doc-card dd { margin: 0; color: var(--fg-muted); }
+.doc-card .doc-tip { margin-top: 7px; color: var(--fg-muted); }
+.insp-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.insp-actions .btn { flex: 1; min-width: 62px; }
+.insp-empty { padding: 4px 0 6px; display: flex; flex-direction: column; gap: 12px; }
+.tips-card { background: var(--surface-sunken); border-radius: 10px; padding: 11px 12px; display: flex; flex-direction: column; gap: 7px; }
+.tips-card h3 { font-size: 11.5px; font-weight: 650; color: var(--fg-soft); }
+.tips-card ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--fg-muted); line-height: 1.55; }
+kbd {
+  font-family: var(--font-mono); font-size: 10px; border: 1px solid var(--border-strong); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 4px; background: var(--surface); color: var(--fg-soft);
+}
+
+/* ---------- modal / toast ---------- */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 100; background: rgba(20, 18, 14, .38); backdrop-filter: blur(2px);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.modal {
+  width: min(420px, 100%); background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-md);
+  border: 1px solid var(--border); padding: 18px;
+}
+.modal h2 { font-size: 14.5px; font-weight: 650; margin-bottom: 8px; }
+.modal p { font-size: 12.5px; color: var(--fg-soft); line-height: 1.65; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.toast-wrap { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 120; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+.toast {
+  background: #1c1c19; color: #fff; font-size: 12px; padding: 8px 14px; border-radius: 99px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .2); animation: toastIn 160ms ease;
+  max-width: 90vw; text-align: center;
+}
+@keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1280px) {
+  .workspace { grid-template-columns: 260px minmax(0, 1fr); }
+  .inspector-panel { position: static; grid-column: 1 / -1; max-height: none; }
+  .sources-panel { max-height: calc(100vh - 86px); }
+}
+@media (max-width: 860px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 48px; gap: 12px; }
+  .stage { order: 1; }
+  .sources-panel { order: 2; position: static; max-height: none; }
+  .inspector-panel { order: 3; }
+  .topbar { flex-wrap: wrap; row-gap: 6px; padding: 8px 12px; }
+  .draft-status { order: 5; width: 100%; margin-left: 0; font-size: 11px; }
+  .top-actions { margin-left: auto; }
+  .node-body { grid-template-columns: minmax(0, 1fr); }
+  .node-head { flex-wrap: wrap; row-gap: 4px; }
+  .node-head .node-title { order: 4; flex-basis: 100%; white-space: normal; font-size: 12.5px; }
+  .node-head .node-actions { margin-left: auto; }
+  .node-preview { max-width: 280px; }
+  .params-grid { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .popover { width: min(310px, calc(100vw - 24px)); right: -8px; }
+  .empty-card { padding: 24px 16px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">▲</span>
+    datamoshhhhh
+    <span class="tag">节点链原型</span>
+  </div>
+  <div class="draft-status" id="draftStatus">新项目 · 编辑自动保存</div>
+  <div class="top-actions">
+    <button class="btn ghost small" data-action="undo" id="undoBtn" disabled title="撤销上一步结构操作（Ctrl+Z）">↶ 撤销</button>
+    <div class="flow-wrap">
+      <button class="flow-pill down" id="flowPill" data-action="flow-popover" aria-haspopup="true" aria-expanded="false">
+        <span class="flow-dot"></span><span id="flowPillText">光流后端 · 未启动</span>
+      </button>
+      <div class="popover hidden" id="flowPopover" role="dialog" aria-label="光流后端状态"></div>
+    </div>
+    <button class="btn ghost small" data-action="reset-demo" title="清空演示并重置为空白项目">重置演示</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="panel sources-panel" id="sourcesPanel" aria-label="素材库"></aside>
+  <main class="stage" id="stage" aria-label="节点链"></main>
+  <aside class="panel inspector-panel" id="inspector" aria-label="检查器与预览"></aside>
+</div>
+
+<div id="modalRoot"></div>
+<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* =========================================================
+   * 常量 / 数据模型
+   * ========================================================= */
+  const STORAGE_KEY = "datamosh-node-prototype-v1";
+  const FPS = 30;
+
+  const SAMPLE_POOL = [
+    { name: "街拍_奔跑.mp4", frames: 390, seed: 1, palette: ["#ffb86b", "#ff5a3c", "#2b1b4d"], kfEvery: 60 },
+    { name: "地铁_进站.mp4", frames: 245, seed: 2, palette: ["#8ec5ff", "#2d6cdf", "#0f1b3d"], kfEvery: 60 },
+    { name: "夜路_手持.mp4", frames: 750, seed: 3, palette: ["#c7a6ff", "#6c3df4", "#120b2e"], kfEvery: 90 },
+    { name: "坏文件_损坏.mp4", frames: 0, seed: 4, palette: ["#9a9a9a", "#4a4a4a", "#1a1a1a"], broken: true,
+      error: "无法解码这个视频：文件可能已损坏，或不是浏览器支持的格式" },
+  ];
+
+  const EFFECTS = {
+    copy: {
+      name: "复制帧",
+      short: "把选中的一段帧按原顺序搬进成片，画质不掉，是唯一不产生形变的效果。",
+      summary: "把选中的一段帧按原顺序搬进成片，压缩数据原样复用。画质不掉、速度最快，也是唯一不产生形变的效果。",
+      params: [
+        ["起点 / 终点", "取 [起点, 终点) 这一段：终点帧本身不包含在内。"],
+      ],
+      tip: "想给特效前后垫一段正常画面、或把几段素材拼起来时用它。开头没落在关键帧上会自动补最近的一个。",
+    },
+    glide: {
+      name: "滞留帧",
+      short: "冻结同一帧，让后续运动继续往上叠，画面被一点点撑开、抹花。",
+      summary: "把同一帧反复输出，画面定住不动；但后续的运动包还在继续往上叠，冻结的画面会被一点点撑开、抹花 —— 最经典的 datamosh 味。",
+      params: [
+        ["冻结帧", "冻结哪一帧，整段都从这一帧展开。"],
+        ["冻结帧数", "冻结多少帧的时长。次数越多，后面被撕开的幅度越大。"],
+      ],
+      tip: "帧号挑「运动刚开始、画面还比较干净」的那一帧最明显。重复次数先给 30～60，太多会糊成一团色块。",
+    },
+    stretch: {
+      name: "变速拉伸",
+      short: "靠抽帧、复帧改变播放速度，出现拖影和跳帧，节奏感强。",
+      summary: "靠抽帧、复帧改变播放速度，时间轴被拉长或压缩，画面出现拖影和跳帧。手法粗暴，但节奏感强。",
+      params: [
+        ["起点 / 终点", "参与变速的帧范围。"],
+        ["变速倍率", "小于 1 放慢（每帧重复出现）；大于 1 加速（中间帧被跳过）；等于 1 是原速。"],
+      ],
+      tip: "0.3～0.6 慢放最容易出拖影；想要「卡带快进」的感觉就往 1.5～3 调。此效果会连带改变片段时长。",
+    },
+    flow: {
+      name: "光流推移",
+      short: "在真实像素上算稠密光流，把起始帧顺着运动往外推；需要先启动光流后端。",
+      summary: "在真实像素上算稠密光流，把起始帧顺着后续帧的运动往外推，空出来的地方由后面的画面补上。没有宏块伪影，需要先启动本机光流后端。",
+      params: [
+        ["起点 / 终点", "参与光流计算的帧范围。"],
+        ["推移倍率", "放大光流的位移量。0.4～1.0 比较自然，越大撕得越开。"],
+        ["锁定镜头", "扣掉整段镜头的刚性位移（手持抖动）。手持素材给 1，固定机位给 0。"],
+        ["时窗", "往后看多少帧来估计运动。1～2 稳定，3 以上内容会被撕得很碎。"],
+      ],
+      tip: "手持、走动素材效果最好：先把锁定镜头设为 1 扣掉抖动，再调推移倍率。改参数会重算，比较费时间。",
+    },
+  };
+  const EFFECT_ORDER = ["copy", "glide", "stretch", "flow"];
+
+  const COMMON_DOCS = [
+    ["整个片段重复", "把整段再播 N 次，等于连着复制 N 份到成片。"],
+    ["保留关键帧", "不勾：片段里的关键帧被丢掉，撕裂感最强。勾上：关键帧保留，画面更稳、形变更轻。"],
+  ];
+
+  const FIELD_DEFS = {
+    from: { min: () => 0, max: (c, m) => Math.max(0, m.frames - 1), step: 1, hint: c => c.effect === "glide" ? "冻结这一帧，整段从这里展开" : "从这一帧开始（含）" },
+    to: { min: c => c.from + 1, max: (c, m) => Math.max(1, m.frames), step: 1, hint: () => "到这一帧结束（不含）" },
+    rate: { min: () => 0.1, max: () => 4, step: 0.05, hint: () => "推荐 0.3–0.6 慢放 / 1.5–3 快进" },
+    duration: { min: () => 1, max: () => 300, step: 1, hint: () => "推荐 30–60，太多容易糊成色块" },
+    flowScale: { min: () => 0, max: () => 2, step: 0.05, hint: () => "0.4–1.0 比较自然" },
+    flowAnchor: { min: () => 0, max: () => 1, step: 0.1, hint: () => "手持给 1，固定机位给 0" },
+    flowWindow: { min: () => 1, max: () => 6, step: 1, hint: () => "1–2 稳定，3 以上更碎" },
+    repeat: { min: () => 1, max: () => 10, step: 1, hint: () => "整段再播几遍（1–10）" },
+  };
+
+  const RESOLUTIONS = [
+    { value: "1920x1080", w: 1920, h: 1080, label: "1920×1080 · 16:9（默认）" },
+    { value: "854x480", w: 854, h: 480, label: "854×480 · 480p 省内存" },
+    { value: "1080x1920", w: 1080, h: 1920, label: "1080×1920 · 9:16 竖屏" },
+  ];
+
+  const CODECS = [
+    ["avc", "H.264（最兼容，推荐）"],
+    ["hevc", "H.265（更小，兼容性一般）"],
+    ["vp9", "WebM/VP9（网页常用）"],
+    ["av1", "AV1（新，编码慢）"],
+    ["prores", "ProRes（仅部分浏览器支持）"],
+  ];
+
+  let idCounter = 1;
+  let lastSavedAt = "";
+  const undoStack = [];
+  const ephemeralNotes = new Map();
+  let ui = { flowOpen: false, flowChecking: false, resizing: false };
+  let modalState = null;
+  let dragState = { clipId: null, targetId: null, pos: null };
+  let renderRun = null;
+  let preview = { raf: 0, playing: false, t: 0, clipId: null, last: 0 };
+
+  function emptyState() {
+    return {
+      width: 1920, height: 1080,
+      flowOnline: false,
+      medias: [], clips: [],
+      selectedId: null,
+      poolCursor: 0,
+      output: { status: "idle", progress: 0, stage: "", result: null },
+    };
+  }
+  let state = emptyState();
+
+  /* =========================================================
+   * 工具函数
+   * ========================================================= */
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const fmtSec = frames => (frames / FPS).toFixed(2);
+  const uid = prefix => prefix + (idCounter++);
+  const getMedia = id => state.medias.find(m => m.id === id) || null;
+  const getClip = id => state.clips.find(c => c.id === id) || null;
+  const getSelectedClip = () => (state.selectedId && state.selectedId !== "output" ? getClip(state.selectedId) : null);
+  const validMedias = () => state.medias.filter(m => m.status === "ready");
+  const firstValidMedia = () => validMedias()[0] || null;
+
+  function toast(msg) {
+    const wrap = $("#toastWrap");
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => { el.style.transition = "opacity 200ms ease"; el.style.opacity = "0"; setTimeout(() => el.remove(), 220); }, 2200);
+  }
+
+  function normalizeTimelineState() {
+    // 保证每个 clip 的区间不越界
+    state.clips.forEach(clip => {
+      const media = getMedia(clip.mediaId);
+      if (!media) return;
+      const frames = Math.max(1, media.frames || 0);
+      clip.from = clamp(Math.round(clip.from), 0, Math.max(0, frames - 1));
+      clip.to = clamp(Math.round(clip.to), clip.from + 1, frames);
+      clip.repeat = clamp(Math.round(clip.repeat || 1), 1, 10);
+      clip.duration = clamp(Math.round(clip.duration || 45), 1, 300);
+      clip.rate = clamp(Number(clip.rate) || 0.5, 0.1, 4);
+      clip.flowScale = clamp(Number(clip.flowScale ?? 0.65), 0, 2);
+      clip.flowAnchor = clamp(Number(clip.flowAnchor ?? 1), 0, 1);
+      clip.flowWindow = clamp(Math.round(clip.flowWindow ?? 2), 1, 6);
+    });
+  }
+
+  function uniqueMediaName(base) {
+    if (!state.medias.some(m => m.name === base)) return base;
+    const dot = base.lastIndexOf(".");
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    const ext = dot > 0 ? base.slice(dot) : "";
+    let i = 2;
+    while (state.medias.some(m => m.name === `${stem}_${i}${ext}`)) i++;
+    return `${stem}_${i}${ext}`;
+  }
+
+  function makeMedia(spec) {
+    return {
+      id: uid("m"),
+      name: uniqueMediaName(spec.name),
+      nativeW: 1920, nativeH: 1080,
+      w: state.width, h: state.height,
+      totalFrames: spec.frames,
+      frames: spec.broken ? 0 : spec.frames,
+      broken: !!spec.broken,
+      seed: spec.seed,
+      palette: spec.palette,
+      kfEvery: spec.kfEvery || 60,
+      status: "queued",
+      progress: 0,
+      stage: "排队中…",
+      error: spec.error || "",
+    };
+  }
+
+  function defaultClip(media) {
+    return {
+      id: uid("c"),
+      mediaId: media.id,
+      effect: "copy",
+      from: 0,
+      to: Math.max(1, media.frames),
+      rate: 0.5,
+      duration: 45,
+      repeat: 1,
+      keepKeys: false,
+      flowScale: 0.65,
+      flowAnchor: 1,
+      flowWindow: 2,
+    };
+  }
+
+  function clipBaseFrames(clip, media) {
+    if (!media) return 0;
+    let base = 1;
+    switch (clip.effect) {
+      case "copy": base = clip.to - clip.from; break;
+      case "glide": base = clip.duration; break;
+      case "stretch": base = Math.floor((clip.to - clip.from) / clip.rate); break;
+      case "flow": base = clip.to - clip.from; break;
+    }
+    return Math.max(1, base);
+  }
+  function clipTotalFrames(clip, media) {
+    return clipBaseFrames(clip, media) * Math.max(1, clip.repeat || 1);
+  }
+  function totalStats() {
+    const frames = state.clips.reduce((sum, c) => sum + clipTotalFrames(c, getMedia(c.mediaId)), 0);
+    return { frames, seconds: frames / FPS };
+  }
+  function timelineSignature() {
+    return JSON.stringify({
+      w: state.width, h: state.height,
+      clips: state.clips.map(c => [c.mediaId, c.effect, c.from, c.to, c.rate, c.duration, c.repeat, c.keepKeys, c.flowScale, c.flowAnchor, c.flowWindow]),
+    });
+  }
+  function hasFlowClips() { return state.clips.some(c => c.effect === "flow"); }
+  function mismatchedMedias() {
+    return state.medias.filter(m => (m.status === "ready" || m.status === "error") && (m.w !== state.width || m.h !== state.height));
+  }
+  function readyMismatchedMedias() {
+    return state.medias.filter(m => m.status === "ready" && (m.w !== state.width || m.h !== state.height));
+  }
+  function flowBlocked() { return hasFlowClips() && !state.flowOnline; }
+
+  /* =========================================================
+   * 草稿持久化（localStorage；file:// 下失败则静默降级）
+   * ========================================================= */
+  function saveDraft() {
+    lastSavedAt = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+    try {
+      const medias = state.medias.map(m => {
+        const pending = m.status === "queued" || m.status === "converting";
+        return pending
+          ? { ...m, status: m.broken ? "error" : "ready", stage: "", error: m.error, progress: m.broken ? 0 : 1, frames: m.broken ? 0 : m.totalFrames, w: state.width, h: state.height }
+          : m;
+      });
+      const payload = {
+        width: state.width, height: state.height, flowOnline: state.flowOnline,
+        medias, clips: state.clips, selectedId: state.selectedId, poolCursor: state.poolCursor,
+        output: state.output.status === "rendering"
+          ? { ...state.output, status: "cancelled", progress: 0, stage: "" }
+          : state.output,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (e) { /* file:// 或隐私模式下禁用持久化，不影响使用 */ }
+  }
+
+  function loadDraft() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.medias)) return false;
+      const base = emptyState();
+      state = {
+        ...base,
+        width: data.width || base.width,
+        height: data.height || base.height,
+        flowOnline: !!data.flowOnline,
+        medias: data.medias.map(m => ({
+          ...m,
+          status: m.status === "queued" || m.status === "converting" ? (m.broken ? "error" : "ready") : m.status,
+          progress: m.status === "error" ? 0 : 1,
+          stage: "",
+        })),
+        clips: Array.isArray(data.clips) ? data.clips : [],
+        selectedId: data.selectedId || null,
+        poolCursor: data.poolCursor || 0,
+        output: data.output && typeof data.output === "object" ? { ...base.output, ...data.output, status: data.output.status === "rendering" ? "cancelled" : data.output.status, progress: data.output.status === "done" ? 1 : 0 } : base.output,
+      };
+      // 修正 id 计数器，避免新 id 撞车
+      let maxN = 0;
+      const scan = id => {
+        const m = /^[mc](\d+)$/.exec(id || "");
+        if (m) maxN = Math.max(maxN, Number(m[1]));
+      };
+      state.medias.forEach(m => scan(m.id));
+      state.clips.forEach(c => scan(c.id));
+      idCounter = maxN + 1;
+      normalizeTimelineState();
+      if (state.selectedId && state.selectedId !== "output" && !getClip(state.selectedId)) state.selectedId = null;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* =========================================================
+   * 画布绘制
+   * ========================================================= */
+  function drawSubject(ctx, x, y, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y - r * 1.35, r * 0.42, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x - r * 0.4, y - r, r * 0.8, r * 1.35, r * 0.28);
+    else ctx.rect(x - r * 0.4, y - r, r * 0.8, r * 1.35);
+    ctx.fill();
+    ctx.fillRect(x - r * 0.32, y + r * 0.28, r * 0.2, r * 0.72);
+    ctx.fillRect(x + r * 0.12, y + r * 0.28, r * 0.2, r * 0.72);
+  }
+
+  function drawFrame(canvas, media, frame, effect) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width, h = canvas.height;
+    if (!media || media.broken) {
+      ctx.fillStyle = "#23211d"; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = Math.max(1, w * 0.02);
+      for (let i = -h; i < w; i += w * 0.12) {
+        ctx.beginPath(); ctx.moveTo(i, h); ctx.lineTo(i + h, 0); ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(255,255,255,.55)";
+      ctx.font = `600 ${Math.round(h * 0.12)}px -apple-system, "PingFang SC", sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("无法读取", w / 2, h / 2);
+      return;
+    }
+    const pal = media.palette || ["#ffb86b", "#ff5a3c", "#2b1b4d"];
+    const seed = media.seed || 1;
+    const f = Math.max(0, frame || 0);
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    // 太阳 / 光斑
+    const sunX = w * (0.72 + 0.05 * Math.sin(f * 0.02 + seed));
+    ctx.fillStyle = "rgba(255,255,255,0.52)";
+    ctx.beginPath(); ctx.arc(sunX, h * 0.27, h * 0.12, 0, Math.PI * 2); ctx.fill();
+
+    // 远景楼群（视差）
+    const pan = f * 0.35;
+    for (let i = 0; i < 8; i++) {
+      const bw = w * (0.085 + (i % 3) * 0.014);
+      const x = ((i * w * 0.16 - pan + seed * 57) % (w * 1.5) + w * 1.5) % (w * 1.5) - w * 0.25;
+      const bh = h * (0.12 + 0.2 * Math.abs(Math.sin(i * 1.7 + seed)));
+      ctx.fillStyle = "rgba(20,16,40,0.55)";
+      ctx.fillRect(x, h * 0.68 - bh, bw, bh);
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      for (let k = 0; k < 3; k++) ctx.fillRect(x + bw * 0.25, h * 0.68 - bh + k * bh * 0.24 + bh * 0.08, bw * 0.14, bh * 0.1);
+    }
+
+    // 地面
+    ctx.fillStyle = "rgba(15,12,28,0.82)";
+    ctx.fillRect(0, h * 0.68, w, h * 0.32);
+
+    // 路面标线
+    ctx.strokeStyle = "rgba(255,255,255,0.32)";
+    ctx.lineWidth = Math.max(1.5, h * 0.012);
+    for (let i = 0; i < 6; i++) {
+      const x = ((i * w * 0.22 - pan * 2.2) % (w * 1.5) + w * 1.5) % (w * 1.5) - w * 0.25;
+      ctx.beginPath(); ctx.moveTo(x, h * 0.86); ctx.lineTo(x + w * 0.09, h * 0.86); ctx.stroke();
+    }
+
+    // 主体
+    const subjX = ((f * 2.2 + seed * 70) % (w + h * 0.4)) - h * 0.2;
+    const subjY = h * 0.60 + Math.sin(f * 0.1 + seed) * h * 0.015;
+    if (effect === "flow") {
+      drawSubject(ctx, subjX - w * 0.018, subjY, h * 0.11, "rgba(255,60,60,0.36)");
+      drawSubject(ctx, subjX + w * 0.018, subjY, h * 0.11, "rgba(60,220,255,0.36)");
+      drawSubject(ctx, subjX, subjY, h * 0.11, "rgba(18,14,32,0.9)");
+    } else if (effect === "stretch") {
+      ctx.globalAlpha = 0.28;
+      drawSubject(ctx, subjX - w * 0.05, subjY, h * 0.11, "rgba(18,14,32,0.8)");
+      ctx.globalAlpha = 0.14;
+      drawSubject(ctx, subjX - w * 0.1, subjY, h * 0.11, "rgba(18,14,32,0.8)");
+      ctx.globalAlpha = 1;
+      drawSubject(ctx, subjX, subjY, h * 0.11, "rgba(18,14,32,0.9)");
+    } else {
+      drawSubject(ctx, subjX, subjY, h * 0.11, "rgba(18,14,32,0.9)");
+    }
+    if (effect === "glide") {
+      ctx.strokeStyle = "rgba(255,255,255,0.14)";
+      ctx.lineWidth = h * 0.02;
+      for (let i = 0; i < 4; i++) {
+        const y = h * (0.3 + i * 0.12);
+        ctx.beginPath(); ctx.moveTo(w * 0.04, y); ctx.lineTo(w * 0.96, y); ctx.stroke();
+      }
+    }
+
+    // 暗角
+    const vg = ctx.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, h * 0.9);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0,0.3)");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+  }
+
+  function drawAllCanvases() {
+    $$("canvas[data-poster]").forEach(cv => {
+      const m = getMedia(cv.dataset.poster);
+      drawFrame(cv, m, 12, "copy");
+    });
+    $$("canvas[data-clip-canvas]").forEach(cv => {
+      const clip = getClip(cv.dataset.clipCanvas);
+      if (!clip) return;
+      const m = getMedia(clip.mediaId);
+      const frame = clip.effect === "glide" ? clip.from : clip.from + Math.floor(clipBaseFrames(clip, m) * 0.28);
+      drawFrame(cv, m, frame, clip.effect);
+    });
+    $$("canvas[data-result-canvas]").forEach(cv => {
+      const r = state.output.result;
+      if (!r) return;
+      const m = state.medias.find(x => x.status === "ready");
+      drawFrame(cv, m, 42, "flow");
+    });
+  }
+
+  /* =========================================================
+   * 渲染：素材面板
+   * ========================================================= */
+  function renderSources() {
+    const el = $("#sourcesPanel");
+    const prevScroll = el.scrollTop;
+    const selectedClip = getSelectedClip();
+    let cards = "";
+
+    state.medias.forEach(m => {
+      const mismatch = m.status === "ready" && (m.w !== state.width || m.h !== state.height);
+      const busy = m.status === "queued" || m.status === "converting";
+      let statusHtml = "";
+      let actions = "";
+
+      if (busy) {
+        statusHtml = `
+          <div class="progress-track"><span data-media-bar="${m.id}" style="width:${Math.round((m.progress || 0) * 100)}%"></span></div>
+          <div class="media-status" data-media-stage="${m.id}">${esc(m.stage || "排队中…")}（<span data-media-pct="${m.id}">${Math.round((m.progress || 0) * 100)}</span>%）</div>`;
+        actions = `<button class="btn small danger" data-action="delete-media" data-media="${m.id}">取消并移除</button>`;
+      } else if (m.status === "error") {
+        statusHtml = `<div class="media-status err">${esc(m.error || "转换失败")}</div>
+          <div class="media-status"><span class="badge err">不可用</span> <span class="faint">不影响其他素材添加片段</span></div>`;
+        actions = `
+          <button class="btn small" data-action="retry-media" data-media="${m.id}">重试</button>
+          <button class="btn small" data-action="delete-media" data-media="${m.id}">删除</button>`;
+      } else {
+        statusHtml = `
+          <div class="media-meta">${m.frames} 帧 · ${fmtSec(m.frames)} 秒 · ${m.w}×${m.h}</div>
+          <div class="media-status">${mismatch ? `<span class="badge warn">需重新处理</span> <span class="faint mono">目标 ${state.width}×${state.height}</span>` : `<span class="badge ok">已就绪</span> <span class="faint">可接到链上</span>`}</div>`;
+        actions = `
+          <button class="btn small primary" data-action="add-clip" data-media="${m.id}" title="用这段素材在链尾添加一个片段节点">＋ 接到链尾</button>
+          ${selectedClip ? `<button class="btn small" data-action="insert-clip-after-selected" data-media="${m.id}" title="插入到当前选中片段之后">插入所选后</button>` : ""}
+          <button class="btn small" data-action="delete-media" data-media="${m.id}" aria-label="删除素材 ${esc(m.name)}">删除</button>`;
+      }
+
+      cards += `
+        <div class="media-card ${m.status === "error" ? "is-error" : ""} ${mismatch ? "is-mismatch" : ""}" data-media-card="${m.id}">
+          <div class="media-thumb"><canvas width="160" height="100" data-poster="${m.id}"></canvas></div>
+          <div class="media-main">
+            <div class="media-name">${esc(m.name)}</div>
+            ${statusHtml}
+            <div class="media-actions">${actions}</div>
+          </div>
+        </div>`;
+    });
+
+    el.innerHTML = `
+      <div class="panel-head">
+        <div class="panel-title">素材库 <span class="count-chip">${state.medias.length}</span></div>
+      </div>
+      <div class="sources-body">
+        <button class="btn primary import-btn" data-action="add-media-one">＋ 添加视频</button>
+        <div class="source-hint">原型会模拟导入一个示例视频。也可以把视频文件拖进页面任意处（模拟）。</div>
+        ${cards || `<div class="source-hint" style="padding:14px 4px;text-align:center;border:1px dashed var(--border-strong);border-radius:10px;">还没有素材<br>点上方「添加视频」开始</div>`}
+        ${state.medias.length ? `
+          <div class="callout info" style="margin-top:4px;">
+            <span><strong>素材只是来源，不直接进成片。</strong> 每个「接到链尾」都会生成一个片段节点；坏素材只会禁用自己那一条按钮，不影响其他素材。</span>
+          </div>` : ""}
+      </div>`;
+    el.scrollTop = prevScroll;
+  }
+
+  function updateMediaCardProgress(mediaId) {
+    const m = getMedia(mediaId);
+    if (!m) return;
+    const bar = document.querySelector(`[data-media-bar="${mediaId}"]`);
+    const pct = document.querySelector(`[data-media-pct="${mediaId}"]`);
+    const stage = document.querySelector(`[data-media-stage="${mediaId}"]`);
+    const p = Math.round((m.progress || 0) * 100);
+    if (bar) bar.style.width = p + "%";
+    if (pct) pct.textContent = String(p);
+    if (stage) stage.textContent = `${m.stage || "处理中…"}（${p}%）`;
+  }
+
+  /* =========================================================
+   * 渲染：节点链
+   * ========================================================= */
+  function smallIconAction(action, clipId, label, title, extraClass = "") {
+    return `<button class="icon-btn ${extraClass}" data-action="${action}" data-clip="${clipId}" title="${title}" aria-label="${title}">${label}</button>`;
+  }
+
+  function effectDocInlineHTML(effectId) {
+    const d = EFFECTS[effectId];
+    const paramLines = [...d.params, ...COMMON_DOCS].map(([k, v]) => `<div><b>${esc(k)}</b>：${esc(v)}</div>`).join("");
+    return `
+      <details class="doc-inline">
+        <summary>${esc(d.name)}：${esc(d.short)} · 展开怎么调</summary>
+        <div class="doc-inline-body">
+          <div>${esc(d.summary)}</div>
+          ${paramLines}
+          <div>怎么调：${esc(d.tip)}</div>
+        </div>
+      </details>`;
+  }
+
+  function paramHTML(clip, media, field, labelOverride) {
+    const def = FIELD_DEFS[field];
+    const min = def.min(clip, media);
+    const max = def.max(clip, media);
+    const value = clip[field];
+    const noteKey = `${clip.id}:${field}`;
+    const noteOverride = ephemeralNotes.get(noteKey);
+    const label = labelOverride || defaultFieldLabel(clip, field);
+    const rangeText = `${formatFieldValue(field, min)}–${formatFieldValue(field, max)}`;
+    const step = def.step;
+    return `
+      <div class="param ${noteOverride && noteOverride.warn ? "is-clamped" : ""}" data-param-box="${noteKey}">
+        <div class="param-head">
+          <label for="p-${clip.id}-${field}">${esc(label)}</label>
+          <input type="number" id="p-${clip.id}-${field}" data-param="${field}" data-clip="${clip.id}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${esc(label)}（数字输入）">
+        </div>
+        <input type="range" data-param="${field}" data-clip="${clip.id}" data-range-for="${clip.id}:${field}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${esc(label)}（滑块）">
+        <div class="param-hint">
+          <span class="param-note ${noteOverride && noteOverride.warn ? "warn" : ""}" data-note="${noteKey}">${esc(noteOverride ? noteOverride.text : def.hint(clip))}</span>
+          <span class="param-range">${esc(rangeText)}</span>
+        </div>
+      </div>`;
+  }
+
+  function defaultFieldLabel(clip, field) {
+    if (field === "from") return clip.effect === "glide" ? "冻结帧" : "起点帧";
+    if (field === "to") return "终点帧（不含）";
+    if (field === "rate") return "变速倍率";
+    if (field === "duration") return "冻结帧数";
+    if (field === "flowScale") return "推移倍率";
+    if (field === "flowAnchor") return "锁定镜头";
+    if (field === "flowWindow") return "时窗";
+    if (field === "repeat") return "整段重复（次）";
+    return field;
+  }
+
+  function formatFieldValue(field, v) {
+    if (field === "rate" || field === "flowScale" || field === "flowAnchor") {
+      const n = Number(v);
+      return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, "");
+    }
+    return String(v);
+  }
+
+  function clipWarning(clip, idx, media) {
+    if (!media) return "";
+    if (idx === 0 && clip.effect !== "flow" && clip.effect !== "glide" && media.kfEvery && clip.from % media.kfEvery !== 0) {
+      return "片段不是从关键帧开始，成片会自动补上最近的关键帧。";
+    }
+    return "";
+  }
+
+  function clipNodeHTML(clip, idx) {
+    const media = getMedia(clip.mediaId);
+    const mediaFrames = media ? media.frames : 1;
+    const selected = state.selectedId === clip.id;
+    const effect = EFFECTS[clip.effect];
+    const baseFrames = clipBaseFrames(clip, media);
+    const totalFrames = clipTotalFrames(clip, media);
+    const warning = clipWarning(clip, idx, media);
+    const flowOffline = clip.effect === "flow" && !state.flowOnline;
+
+    const options = state.medias
+      .filter(m => m.status === "ready" || m.id === clip.mediaId)
+      .map(m => {
+        const mismatch = m.status === "ready" && (m.w !== state.width || m.h !== state.height);
+        const suffix = mismatch ? "（需重新处理）" : m.status === "error" ? "（不可用）" : "";
+        return `<option value="${m.id}" ${m.id === clip.mediaId ? "selected" : ""}>${esc(m.name)}${suffix}</option>`;
+      }).join("");
+
+    const chips = EFFECT_ORDER.map(id => {
+      const isFlow = id === "flow";
+      return `<button class="effect-chip ${clip.effect === id ? "active" : ""}" data-action="set-effect" data-clip="${clip.id}" data-effect="${id}" title="${esc(EFFECTS[id].short)}" aria-pressed="${clip.effect === id}">
+        ${esc(EFFECTS[id].name)}${isFlow && !state.flowOnline ? `<span class="chip-dot" title="需要先启动光流后端"></span>` : ""}
+      </button>`;
+    }).join("");
+
+    let params = "";
+    if (clip.effect === "copy" || clip.effect === "stretch" || clip.effect === "flow") {
+      params += paramHTML(clip, media, "from") + paramHTML(clip, media, "to");
+    } else if (clip.effect === "glide") {
+      params += paramHTML(clip, media, "from") + paramHTML(clip, media, "duration");
+    }
+    if (clip.effect === "stretch") params += paramHTML(clip, media, "rate");
+    if (clip.effect === "flow") {
+      params += paramHTML(clip, media, "flowScale") + paramHTML(clip, media, "flowAnchor") + paramHTML(clip, media, "flowWindow");
+    }
+    params += paramHTML(clip, media, "repeat");
+
+    // 区间条 / 冻结标记
+    let rangeUi = "";
+    if (clip.effect === "glide") {
+      const pct = mediaFrames > 1 ? (clip.from / (mediaFrames - 1)) * 100 : 0;
+      rangeUi = `
+        <div class="mini-range"><span class="mini-range-mark" style="left:${pct}%"></span></div>
+        <div class="mini-range-labels"><span>冻结第 ${clip.from} 帧</span><span>${clip.duration} 帧</span></div>`;
+    } else {
+      const fromPct = (clip.from / mediaFrames) * 100;
+      const widthPct = Math.max(1, ((clip.to - clip.from) / mediaFrames) * 100);
+      rangeUi = `
+        <div class="mini-range"><span class="mini-range-fill" data-out="clip-range-fill-${clip.id}" style="left:${fromPct}%;width:${widthPct}%"></span></div>
+        <div class="mini-range-labels"><span>${clip.from}</span><span>${clip.to} / ${mediaFrames} 帧</span></div>`;
+    }
+
+    const flowCallout = flowOffline ? `
+      <div class="callout warn">
+        <div><strong>光流后端未启动。</strong> 这个片段选了「光流推移」，需要先启动本机后端；其他效果不受影响。</div>
+        <div class="callout-actions">
+          <button class="btn small" data-action="flow-check">重新检测</button>
+          <button class="btn small primary" data-action="flow-toggle">模拟启动后端</button>
+          <button class="btn small" data-action="switch-effect" data-clip="${clip.id}" data-effect="glide">先改成滞留帧</button>
+        </div>
+      </div>` : "";
+
+    const flowFoot = clip.effect === "flow" && media
+      ? `<span class="foot-warn">光流将计算 ${clip.to - clip.from} 帧（约 ${fmtSec(clip.to - clip.from)} 秒），可缓存复用</span>`
+      : (warning ? `<span class="foot-warn">${esc(warning)}</span>` : `<span>${esc(effect.short)}</span>`);
+
+    return `
+      <article class="node clip-node ${selected ? "selected" : ""}" data-clip-id="${clip.id}" tabindex="0" aria-label="片段 ${idx + 1}：${esc(media ? media.name : "素材缺失")}，${esc(effect.name)}">
+        <span class="node-port top"></span>
+        <div class="node-head">
+          <span class="drag-handle" draggable="true" data-drag-handle="${clip.id}" title="拖动调整顺序" aria-hidden="true">⋮⋮</span>
+          <span class="node-index">片段 ${idx + 1}</span>
+          <span class="node-title">${esc(media ? media.name : "素材缺失")}</span>
+          <span class="dur-badge" data-out="clip-dur-${clip.id}">${fmtSec(totalFrames)} 秒</span>
+          <div class="node-actions">
+            ${smallIconAction("move-up", clip.id, "↑", "上移片段", idx === 0 ? "is-disabled" : "")}
+            ${smallIconAction("move-down", clip.id, "↓", "下移片段", idx === state.clips.length - 1 ? "is-disabled" : "")}
+            ${smallIconAction("duplicate-clip", clip.id, "⧉", "复制片段")}
+            ${smallIconAction("delete-clip", clip.id, "✕", "删除片段（可撤销）", "danger")}
+          </div>
+        </div>
+        <div class="node-body">
+          <div class="node-preview">
+            <div class="node-thumb">
+              <canvas width="320" height="180" data-clip-canvas="${clip.id}"></canvas>
+              <span class="thumb-badge ${flowOffline ? "warn" : ""}">${esc(effect.name)}${flowOffline ? " · 待后端" : ""}</span>
+            </div>
+            ${rangeUi}
+            <div class="preview-note">源帧示意 · 选中后在右侧播放预览</div>
+          </div>
+          <div class="node-controls">
+            <div class="control-row">
+              <label for="media-${clip.id}">素材</label>
+              <select id="media-${clip.id}" data-select="clip-media" data-clip="${clip.id}">${options}</select>
+            </div>
+            <div class="effect-chips" role="group" aria-label="效果类型">${chips}</div>
+            ${flowCallout}
+            <div class="params-grid">${params}</div>
+            <div class="common-row">
+              <label class="checkbox-field">
+                <input type="checkbox" data-check="keepKeys" data-clip="${clip.id}" ${clip.keepKeys ? "checked" : ""}>
+                保留关键帧
+              </label>
+              <span class="muted" style="font-size:10.5px;">不勾：丢掉关键帧，撕裂最强</span>
+            </div>
+            ${effectDocInlineHTML(clip.effect)}
+          </div>
+        </div>
+        <div class="node-foot">
+          ${flowFoot}
+          <span class="foot-out" data-out="clip-result-${clip.id}">本段 ${fmtSec(totalFrames)} 秒 · ${totalFrames} 帧${clip.repeat > 1 ? `（重复 ${clip.repeat} 次）` : ""}</span>
+        </div>
+        <span class="node-port bottom"></span>
+      </article>`;
+  }
+
+  function connectorHTML(index) {
+    return `
+      <div class="connector">
+        <button class="conn-insert" data-action="insert-at" data-index="${index}" title="在这个位置插入一个复制帧片段">＋ 插入</button>
+      </div>`;
+  }
+
+  function outputNodeHTML() {
+    const stats = totalStats();
+    const selected = state.selectedId === "output";
+    const o = state.output;
+    const mismatched = readyMismatchedMedias();
+    const flowN = state.clips.filter(c => c.effect === "flow").length;
+    const blockedFlow = flowN > 0 && !state.flowOnline;
+    const rendering = o.status === "rendering";
+    const canRender = state.clips.length > 0 && !rendering && !blockedFlow && mismatched.length === 0 && !ui.resizing;
+    const stale = o.result && o.result.signature !== timelineSignature();
+    const resValue = `${state.width}x${state.height}`;
+    const resOptions = RESOLUTIONS.map(r => `<option value="${r.value}" ${r.w === state.width && r.h === state.height ? "selected" : ""}>${esc(r.label)}</option>`).join("");
+
+    let blockers = "";
+    if (blockedFlow) {
+      blockers += `
+        <div class="callout warn">
+          <div><strong>${flowN} 个光流片段需要光流后端。</strong> 其他效果可以正常渲染；启动后端或把这些片段改成其他效果即可。</div>
+          <div class="callout-actions">
+            <button class="btn small" data-action="flow-check">重新检测</button>
+            <button class="btn small primary" data-action="flow-toggle">模拟启动后端</button>
+          </div>
+        </div>`;
+    }
+    if (mismatched.length > 0) {
+      blockers += `
+        <div class="callout warn">
+          <div><strong>${mismatched.length} 个素材的尺寸与导出分辨率不一致。</strong> 当前目标 ${state.width}×${state.height}。</div>
+          <div class="callout-actions">
+            <button class="btn small primary" data-action="resize-all" ${ui.resizing ? "disabled" : ""}>${ui.resizing ? "正在重新处理…" : `按 ${state.width}×${state.height} 重新处理`}</button>
+          </div>
+        </div>`;
+    }
+
+    let renderArea = "";
+    if (rendering) {
+      const pct = Math.round(o.progress * 100);
+      renderArea = `
+        <div class="render-progress" data-render-progress>
+          <div class="render-stages">
+            ${flowN > 0 ? `<span class="stage-item" data-stage="flow"><span class="sdot"></span>光流计算</span>` : ""}
+            <span class="stage-item" data-stage="write"><span class="sdot"></span>写入 MP4</span>
+          </div>
+          <div class="progress-line">
+            <div class="progress-bar" role="progressbar" aria-label="渲染进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span id="renderBar" style="width:${pct}%"></span></div>
+            <span class="progress-pct" id="renderPct">${pct}%</span>
+          </div>
+          <div class="progress-meta">
+            <span id="renderStageText">${esc(o.stage || "准备中…")}</span>
+            <button class="btn small danger" data-action="render-cancel">取消渲染</button>
+          </div>
+          ${o.result ? `<div class="progress-meta"><span>上一次成片 v${o.result.version} 仍保留，完成后才会替换。</span></div>` : ""}
+        </div>`;
+    } else {
+      const disabledReason = state.clips.length === 0 ? "先添加至少一个片段"
+        : blockedFlow ? "先处理光流后端"
+        : mismatched.length > 0 ? "先重新处理尺寸不一致的素材"
+        : ui.resizing ? "正在重新处理素材"
+        : "";
+      renderArea = `
+        ${o.status === "cancelled" ? `<div class="callout info"><span><strong>已取消渲染。</strong>${o.result ? ` 上一次成片 v${o.result.version} 仍保留，可继续下载。` : " 时间线内容没有变化。"}</span></div>` : ""}
+        <div class="render-row">
+          <button class="btn primary big" data-action="render-start" ${canRender ? "" : "disabled"} title="${canRender ? "把链上的片段按顺序渲染成一个 mp4" : esc(disabledReason)}">渲染视频</button>
+          <span class="hint">${canRender ? "按链上顺序串行渲染 · 可随时取消" : esc(disabledReason)}</span>
+        </div>`;
+    }
+
+    let resultHtml = "";
+    if (o.result) {
+      const r = o.result;
+      resultHtml = `
+        <div class="result-card">
+          <div class="result-thumb"><canvas width="320" height="180" data-result-canvas></canvas></div>
+          <div class="result-info">
+            <div class="result-title">
+              成片 v${r.version}
+              <span class="badge ${rendering ? "info" : stale ? "warn" : "ok"}">${rendering ? "正在生成新版本 · 旧成片保留" : stale ? "时间线已改动 · 可重新渲染" : "最新"}</span>
+            </div>
+            <div class="result-meta">${r.seconds.toFixed(2)} 秒 · ${r.frames} 帧 · ${r.width}×${r.height} · ${r.clipCount} 个片段</div>
+            <div class="result-actions">
+              <button class="btn small primary" data-action="download">下载视频</button>
+            </div>
+            <details class="reencode">
+              <summary>导出打不开？重新编码</summary>
+              <div class="reencode-body">
+                <select aria-label="重新编码使用的编码器">
+                  ${CODECS.map(([v, label]) => `<option value="${v}">${esc(label)}</option>`).join("")}
+                </select>
+                <button class="btn small" data-action="reencode">重新编码</button>
+              </div>
+            </details>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <article class="node output-node ${selected ? "selected" : ""}" data-node="output" tabindex="0" aria-label="输出节点：成片">
+        <span class="node-port top"></span>
+        <div class="node-head">
+          <span class="node-index">输出</span>
+          <span class="node-title">成片 · MP4</span>
+          <span class="dur-badge">${state.clips.length} 个片段</span>
+          <div class="node-actions" style="font-size:11px;color:var(--fg-muted);">链尾 · 自动汇入</div>
+        </div>
+        <div class="output-body">
+          <div class="output-top">
+            <label for="resolutionSelect">分辨率</label>
+            <select id="resolutionSelect" data-select="resolution">${resOptions}</select>
+            <span class="muted" style="font-size:11px;">首次渲染前先确定输出规格，避免二次转码</span>
+          </div>
+          <div class="total-block">
+            <span class="total-time" data-out="total-time">${stats.seconds.toFixed(2)} 秒</span>
+            <span class="total-meta" data-out="total-meta">成片约 ${stats.frames} 帧 · ${state.clips.length} 个片段 · ${state.width}×${state.height}</span>
+          </div>
+          ${blockers}
+          ${renderArea}
+          ${resultHtml}
+        </div>
+        <span class="node-port bottom"></span>
+      </article>`;
+  }
+
+  function renderStage() {
+    const el = $("#stage");
+    const steps = [
+      { done: state.medias.length > 0, active: state.medias.length === 0, name: "① 导入素材", desc: "添加视频；坏文件不影响其他素材" },
+      { done: state.clips.length > 0, active: state.medias.length > 0 && state.clips.length === 0, name: "② 串成片段链", desc: "接到链尾 / 拖动重排 / 节点内调参" },
+      { done: false, active: state.clips.length > 0, name: "③ 渲染成片", desc: "进度可见、可取消、旧成片保留" },
+    ];
+    const stepsHtml = steps.map((s, i) => `
+      <div class="step ${s.done ? "is-done" : ""} ${s.active && !s.done ? "is-active" : ""}">
+        <span class="step-num">${String(i + 1).padStart(2, "0")}</span>
+        <span class="step-name">${esc(s.name.replace(/^[①②③]\s*/, ""))}</span>
+        <span class="step-desc">${esc(s.desc)}</span>
+      </div>`).join("");
+
+    let chainHtml = "";
+    if (state.clips.length === 0) {
+      if (state.medias.length === 0) {
+        chainHtml = `
+          <div class="empty-card" id="emptyDrop">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="7" height="6" rx="1.5"/><rect x="14" y="13" width="7" height="6" rx="1.5"/><path d="M10 8h2.5a1.5 1.5 0 0 1 1.5 1.5V13"/><path d="M6.5 11v3.5A1.5 1.5 0 0 0 8 16h6"/></svg>
+            </div>
+            <h2 class="empty-title">一条链，从素材到成片</h2>
+            <p class="empty-copy">素材在左边，片段像卡片一样串成一条链，参数直接写在卡片里。不需要在画布上拖线、缩放找节点——插入、重排、调参都在链上完成。</p>
+            <div class="steps">${stepsHtml}</div>
+            <div class="empty-actions">
+              <button class="btn primary big" data-action="add-sample-all">导入示例素材（3 正常 + 1 损坏）</button>
+              <button class="btn big" data-action="add-media-one">只加 1 个正常素材</button>
+            </div>
+            <div class="empty-foot">也可以点左上角「添加视频」或把视频拖到这里（原型中会模拟导入）</div>
+          </div>`;
+      } else if (validMedias().length === 0) {
+        const anyBusy = state.medias.some(m => m.status === "queued" || m.status === "converting");
+        chainHtml = `
+          <div class="empty-card">
+            <div class="empty-icon" aria-hidden="true">⏳</div>
+            <h2 class="empty-title">${anyBusy ? "正在准备素材…" : "还没有可用素材"}</h2>
+            <p class="empty-copy">${anyBusy ? "样例视频正在模拟转码，就绪后就可以接到链上。一个坏素材不会阻塞其他素材。" : "当前素材都失败了。可以重试、删除，或再添加一个示例视频。"}</p>
+            <div class="empty-actions">
+              <button class="btn primary" data-action="add-media-one">再添加一个示例素材</button>
+            </div>
+          </div>`;
+      } else {
+        const m = firstValidMedia();
+        chainHtml = `
+          <div class="empty-card">
+            <div class="steps" style="max-width:560px;">${stepsHtml}</div>
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </div>
+            <h2 class="empty-title">素材已就绪，把它接到链上</h2>
+            <p class="empty-copy">每个片段节点 = 一段素材 + 一个效果 + 一组参数。链尾的「输出节点」会自动汇总时长并负责渲染。</p>
+            <div class="empty-actions">
+              <button class="btn primary big" data-action="add-clip" data-media="${m.id}">用「${esc(m.name)}」添加第一个片段</button>
+            </div>
+            <div class="empty-foot">也可以在左侧素材卡上点「＋ 接到链尾」</div>
+          </div>`;
+      }
+    } else {
+      chainHtml = `<div class="chain">` + state.clips.map((clip, idx) =>
+        clipNodeHTML(clip, idx) + connectorHTML(idx + 1)
+      ).join("") + outputNodeHTML() + `
+        <div class="add-node-row">
+          <button class="add-node-btn" data-action="add-clip-auto" ${validMedias().length ? "" : "disabled"}>＋ 添加片段节点</button>
+          <span class="muted">${validMedias().length ? "默认取第一个可用素材，可在节点里换" : "没有可用素材，先在左侧添加或重试"}</span>
+        </div>
+      </div>`;
+    }
+
+    el.innerHTML = `
+      <div class="stage-head">
+        <div>
+          <div class="stage-title">节点链 <span class="muted" style="font-weight:400;font-size:11.5px;">· 顺序即渲染顺序</span></div>
+          <div class="stage-sub">自动布局 · 连线由系统维护，插入/拖动即可重排 · 不需要手工接线</div>
+        </div>
+      </div>
+      ${chainHtml}`;
+  }
+
+  /* =========================================================
+   * 渲染：检查器
+   * ========================================================= */
+  function effectDocCardHTML(effectId) {
+    const d = EFFECTS[effectId];
+    const rows = [...d.params, ...COMMON_DOCS].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
+    return `
+      <details class="doc-card" open>
+        <summary>${esc(d.name)} · 原理与怎么调</summary>
+        <div class="doc-summary">${esc(d.summary)}</div>
+        <dl>${rows}</dl>
+        <div class="doc-tip">怎么调：${esc(d.tip)}</div>
+      </details>`;
+  }
+
+  function renderInspector() {
+    const el = $("#inspector");
+    const prevScroll = el.scrollTop;
+    const clip = getSelectedClip();
+    let html = "";
+
+    if (clip) {
+      const idx = state.clips.indexOf(clip);
+      const media = getMedia(clip.mediaId);
+      const baseFrames = clipBaseFrames(clip, media);
+      const totalFrames = clipTotalFrames(clip, media);
+      const effect = EFFECTS[clip.effect];
+      const flowOffline = clip.effect === "flow" && !state.flowOnline;
+
+      let rangeHtml;
+      if (clip.effect === "glide") {
+        const pct = media && media.frames > 1 ? (clip.from / (media.frames - 1)) * 100 : 0;
+        rangeHtml = `
+          <div class="range-block">
+            <div class="range-labels"><span>冻结帧 <b data-out="insp-from">${clip.from}</b></span><span>冻结 <b data-out="insp-to">${clip.duration}</b> 帧</span></div>
+            <div class="range-track"><span class="range-mark" style="left:${pct}%"></span></div>
+            <div class="range-sub"><span data-out="insp-range-sec">第 ${clip.from} 帧 · ${calcSourceTime(clip.from)} 秒</span><span>输出 ${fmtSec(totalFrames)} 秒</span></div>
+          </div>`;
+      } else {
+        const totalSrc = media ? media.frames : 1;
+        const fromPct = (clip.from / totalSrc) * 100;
+        const widthPct = Math.max(0.5, ((clip.to - clip.from) / totalSrc) * 100);
+        rangeHtml = `
+          <div class="range-block">
+            <div class="range-labels"><span>起点 <b data-out="insp-from">${clip.from}</b> 帧 · ${calcSourceTime(clip.from)}s</span><span>终点 <b data-out="insp-to">${clip.to}</b> 帧 · ${calcSourceTime(clip.to)}s</span></div>
+            <div class="range-track"><span class="range-fill" data-out="insp-range-fill" style="left:${fromPct}%;width:${widthPct}%"></span></div>
+            <div class="range-sub"><span data-out="insp-range-sec">取 [${clip.from}, ${clip.to}) · ${clip.to - clip.from} 帧</span><span>半开区间，终点不含</span></div>
+          </div>`;
+      }
+
+      html = `
+        <div class="panel-head">
+          <div class="panel-title">检查器 <span class="count-chip">片段 ${idx + 1}</span></div>
+          <span class="badge neutral">点击链上卡片切换</span>
+        </div>
+        <div class="insp-body">
+          <div class="insp-preview">
+            <canvas id="previewCanvas" width="640" height="360"></canvas>
+            <span class="insp-overlay tl">${esc(effect.name)}</span>
+            <span class="insp-overlay tr">示意预览</span>
+            <span class="insp-overlay bl" data-out="preview-frame-label">源帧 ${clip.from}</span>
+          </div>
+          <div class="insp-playbar">
+            <button class="btn small" data-action="preview-toggle" id="previewPlayBtn">▶ 播放区间</button>
+            <input type="range" id="previewScrub" min="0" max="1000" value="0" aria-label="预览进度">
+            <span class="mono" data-out="preview-time">0.00 / ${fmtSec(baseFrames)} 秒</span>
+          </div>
+          ${flowOffline ? `<div class="callout warn"><div><strong>光流后端未启动，当前预览只是原素材示意。</strong></div><div class="callout-actions"><button class="btn small" data-action="flow-check">重新检测</button><button class="btn small primary" data-action="flow-toggle">模拟启动后端</button></div></div>` : ""}
+          ${rangeHtml}
+          <div class="insp-grid">
+            <div class="insp-kv"><span class="k">素材</span><span class="v">${esc(media ? media.name : "缺失素材")}</span></div>
+            <div class="insp-kv"><span class="k">效果</span><span class="v">${esc(effect.name)}</span></div>
+            <div class="insp-kv"><span class="k">本段时长（含重复）</span><span class="v mono" data-out="insp-duration">${fmtSec(totalFrames)} 秒 · ${totalFrames} 帧</span></div>
+            <div class="insp-kv"><span class="k">保留关键帧</span><span class="v">${clip.keepKeys ? "保留（形变更轻）" : "丢弃（撕裂最强）"}</span></div>
+            <div class="insp-kv"><span class="k">整个片段重复</span><span class="v mono">× ${clip.repeat}</span></div>
+            <div class="insp-kv"><span class="k">成片内位置</span><span class="v mono">${clipStartTime(clip).toFixed(2)} – ${(clipStartTime(clip) + clipTotalFrames(clip, media) / FPS).toFixed(2)} 秒</span></div>
+          </div>
+          ${effectDocCardHTML(clip.effect)}
+          <div class="insp-actions">
+            <button class="btn small" data-action="move-up" data-clip="${clip.id}" ${idx === 0 ? "disabled" : ""}>↑ 上移</button>
+            <button class="btn small" data-action="move-down" data-clip="${clip.id}" ${idx === state.clips.length - 1 ? "disabled" : ""}>↓ 下移</button>
+            <button class="btn small" data-action="duplicate-clip" data-clip="${clip.id}">复制</button>
+            <button class="btn small danger" data-action="delete-clip" data-clip="${clip.id}">删除</button>
+          </div>
+        </div>`;
+    } else if (state.selectedId === "output") {
+      const r = state.output.result;
+      html = `
+        <div class="panel-head">
+          <div class="panel-title">检查器 <span class="count-chip">输出节点</span></div>
+        </div>
+        <div class="insp-body">
+          <div class="insp-preview">
+            ${r ? `<canvas id="outputPreviewCanvas" width="640" height="360"></canvas>` : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.55);font-size:12px;">还没有成片 · 点链尾「渲染视频」</div>`}
+            <span class="insp-overlay tl">成片${r ? " v" + r.version : ""}</span>
+            <span class="insp-overlay tr">输出预览</span>
+          </div>
+          <div class="insp-grid">
+            <div class="insp-kv"><span class="k">总时长</span><span class="v mono">${totalStats().seconds.toFixed(2)} 秒</span></div>
+            <div class="insp-kv"><span class="k">总帧数</span><span class="v mono">${totalStats().frames} 帧</span></div>
+            <div class="insp-kv"><span class="k">分辨率</span><span class="v mono">${state.width}×${state.height}</span></div>
+            <div class="insp-kv"><span class="k">片段数</span><span class="v mono">${state.clips.length}</span></div>
+          </div>
+          <div class="callout info"><strong>输出节点就是链尾。</strong> 无需手动连线：链上所有片段按顺序汇入这里；渲染进度、取消与旧成片都留在这个节点里。</div>
+          <div class="insp-actions">
+            <button class="btn small" data-action="render-start" ${state.output.status === "rendering" || state.clips.length === 0 || flowBlocked() || readyMismatchedMedias().length > 0 || ui.resizing ? "disabled" : ""}>渲染视频</button>
+            <button class="btn small" data-action="download" ${r ? "" : "disabled"}>下载视频</button>
+          </div>
+        </div>`;
+    } else {
+      html = `
+        <div class="panel-head">
+          <div class="panel-title">检查器</div>
+        </div>
+        <div class="insp-body">
+          <div class="insp-empty">
+            <div class="callout info"><span>点击链上任意片段，查看源帧预览、区间和效果说明。</span></div>
+            <div class="tips-card">
+              <h3>这条链怎么用</h3>
+              <ul>
+                <li><b>添加</b>：左侧素材卡点「接到链尾」，或在任何连接线中间点「＋ 插入」。</li>
+                <li><b>调参</b>：效果切换和滑条/数字都写在节点卡片里，改完立刻更新成片时长。</li>
+                <li><b>重排</b>：拖卡片左上角 <span class="mono">⋮⋮</span> 或点 <span class="mono">↑ ↓</span>，链会自动重排连线。</li>
+                <li><b>预览</b>：选中片段后在这里播放所选区间；成片效果仍以渲染为准。</li>
+                <li><b>快捷键</b>：<kbd>Delete</kbd> 删除选中片段，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销。</li>
+                <li><b>恢复</b>：编辑会自动存草稿，刷新后恢复时间线与参数（素材文件需重新绑定，本原型用示例素材演示）。</li>
+              </ul>
+            </div>
+            <div class="tips-card">
+              <h3>为什么不做自由 2D 画布？</h3>
+              <ul>
+                <li>渲染器只支持一条串行链路，自由连线不能带来分支表达力，只会制造连错、断线、缩放迷路。</li>
+                <li>连线在这里只做<b>视觉提示</b>（自动吸附、不可拉断），顺序用插入点和拖动调整。</li>
+                <li>卡片内嵌参数 + 固定自动布局，任何屏幕宽度下都不会“找不到节点”。</li>
+              </ul>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    el.innerHTML = html;
+    el.scrollTop = prevScroll;
+    setupPreview(clip);
+  }
+
+  function calcSourceTime(frame) { return (frame / FPS).toFixed(2); }
+  function clipStartTime(clip) {
+    let frames = 0;
+    for (const c of state.clips) {
+      if (c.id === clip.id) break;
+      frames += clipTotalFrames(c, getMedia(c.mediaId));
+    }
+    return frames / FPS;
+  }
+
+  /* =========================================================
+   * 预览播放
+   * ========================================================= */
+  function previewSourceFrame(clip, media, t) {
+    const base = clipBaseFrames(clip, media);
+    if (clip.effect === "copy") return clip.from + Math.min(base - 1, Math.floor(t * base));
+    if (clip.effect === "glide") return clip.from;
+    if (clip.effect === "stretch") return Math.min(clip.to - 1, clip.from + Math.floor(t * base * clip.rate));
+    if (clip.effect === "flow") return clip.from + Math.min(base - 1, Math.floor(t * base));
+    return clip.from;
+  }
+
+  function setupPreview(clip) {
+    cancelAnimationFrame(preview.raf);
+    preview.raf = 0;
+    if (!clip) {
+      preview.clipId = null;
+      preview.playing = false;
+      drawOutputInspector();
+      return;
+    }
+    if (preview.clipId !== clip.id) {
+      preview.clipId = clip.id;
+      preview.t = 0;
+      preview.playing = false;
+    }
+    drawPreviewFrame();
+    updatePreviewUi();
+    if (preview.playing) startPreviewLoop();
+  }
+
+  function drawOutputInspector() {
+    const cv = $("#outputPreviewCanvas");
+    if (!cv) return;
+    const m = state.medias.find(x => x.status === "ready") || state.medias[0];
+    drawFrame(cv, m, 42, "flow");
+  }
+
+  function drawPreviewFrame() {
+    const clip = getSelectedClip();
+    const cv = $("#previewCanvas");
+    if (!clip || !cv) return;
+    const media = getMedia(clip.mediaId);
+    const src = previewSourceFrame(clip, media, preview.t);
+    drawFrame(cv, media, src, clip.effect);
+  }
+
+  function updatePreviewUi() {
+    const clip = getSelectedClip();
+    if (!clip) return;
+    const media = getMedia(clip.mediaId);
+    const baseFrames = clipBaseFrames(clip, media);
+    const baseSec = baseFrames / FPS;
+    const src = previewSourceFrame(clip, media, preview.t);
+    const elapsed = preview.t * baseSec;
+    const label = $(`[data-out="preview-frame-label"]`);
+    if (label) {
+      label.textContent = clip.effect === "glide"
+        ? `源帧 ${src}（冻结）`
+        : `源帧 ${src}`;
+    }
+    const time = $('[data-out="preview-time"]');
+    if (time) time.textContent = `${elapsed.toFixed(2)} / ${baseSec.toFixed(2)} 秒`;
+    const scrub = $("#previewScrub");
+    if (scrub && document.activeElement !== scrub) scrub.value = String(Math.round(preview.t * 1000));
+    const btn = $("#previewPlayBtn");
+    if (btn) btn.textContent = preview.playing ? "⏸ 暂停" : "▶ 播放区间";
+  }
+
+  function startPreviewLoop() {
+    cancelAnimationFrame(preview.raf);
+    preview.last = performance.now();
+    const step = now => {
+      if (!preview.playing) return;
+      const clip = getSelectedClip();
+      if (!clip) { preview.playing = false; return; }
+      const media = getMedia(clip.mediaId);
+      const baseSec = clipBaseFrames(clip, media) / FPS;
+      const dt = Math.min(0.1, (now - preview.last) / 1000);
+      preview.last = now;
+      preview.t = (preview.t + dt / Math.max(0.1, baseSec)) % 1;
+      drawPreviewFrame();
+      updatePreviewUi();
+      preview.raf = requestAnimationFrame(step);
+    };
+    preview.raf = requestAnimationFrame(step);
+  }
+
+  function togglePreview() {
+    const clip = getSelectedClip();
+    if (!clip) return;
+    preview.playing = !preview.playing;
+    if (preview.playing) {
+      startPreviewLoop();
+    } else {
+      cancelAnimationFrame(preview.raf);
+    }
+    updatePreviewUi();
+  }
+
+  /* =========================================================
+   * 渲染：顶栏 / 弹层 / 模态框
+   * ========================================================= */
+  function renderTopbarBits() {
+    const pill = $("#flowPill");
+    const text = $("#flowPillText");
+    const pop = $("#flowPopover");
+    const undoBtn = $("#undoBtn");
+    const draft = $("#draftStatus");
+    if (!pill) return;
+    pill.classList.toggle("up", state.flowOnline);
+    pill.classList.toggle("down", !state.flowOnline);
+    pill.classList.toggle("checking", ui.flowChecking);
+    pill.setAttribute("aria-expanded", String(ui.flowOpen));
+    text.textContent = ui.flowChecking
+      ? "光流后端 · 检测中…"
+      : state.flowOnline ? "光流后端 · 已连接" : "光流后端 · 未启动";
+    undoBtn.disabled = undoStack.length === 0;
+    if (state.medias.length || state.clips.length) {
+      draft.textContent = lastSavedAt ? `草稿已自动保存 · ${lastSavedAt}` : "草稿已自动保存";
+    } else {
+      draft.textContent = "新项目 · 编辑自动保存";
+    }
+    pop.classList.toggle("hidden", !ui.flowOpen);
+    if (ui.flowOpen) {
+      pop.innerHTML = `
+        <div class="pop-head">
+          <strong>光流后端</strong>
+          <span class="badge ${ui.flowChecking ? "neutral" : state.flowOnline ? "ok" : "neutral"}">${ui.flowChecking ? "检测中…" : state.flowOnline ? "已连接" : "未启动"}</span>
+        </div>
+        <p class="pop-copy">只有「光流推移」效果需要它。复制帧 / 滞留帧 / 变速拉伸不依赖后端，随时可以渲染。</p>
+        <div class="pop-status">${ui.flowChecking ? "正在重新检测 /flow-api/health …" : state.flowOnline ? "已连接 · 本机 RIFE · RTX 4060（模拟）" : "未启动 · 需要先双击「启动光流后端.bat」（模拟）"}</div>
+        <div class="pop-actions">
+          <button class="btn small" data-action="flow-check" ${ui.flowChecking ? "disabled" : ""}>重新检测</button>
+          <button class="btn small ${state.flowOnline ? "" : "primary"}" data-action="flow-toggle">${state.flowOnline ? "模拟停止后端" : "模拟启动后端"}</button>
+        </div>`;
+    }
+  }
+
+  function renderModal() {
+    const root = $("#modalRoot");
+    if (!modalState) { root.innerHTML = ""; return; }
+    root.innerHTML = `
+      <div class="modal-backdrop" data-modal-backdrop>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+          <h2 id="modalTitle">${esc(modalState.title)}</h2>
+          <p>${esc(modalState.body)}</p>
+          <div class="modal-actions">
+            <button class="btn small" data-action="modal-cancel">取消</button>
+            <button class="btn small ${modalState.danger ? "danger" : "primary"}" data-action="modal-confirm">${esc(modalState.confirmText || "确定")}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderAll() {
+    normalizeTimelineState();
+    renderSources();
+    renderStage();
+    renderInspector();
+    renderModal();
+    saveDraft();
+    renderTopbarBits();
+    drawAllCanvases();
+  }
+
+  /* =========================================================
+   * 变更操作
+   * ========================================================= */
+  function snapshot() {
+    return JSON.stringify({
+      width: state.width, height: state.height, flowOnline: state.flowOnline,
+      medias: state.medias, clips: state.clips, selectedId: state.selectedId,
+      poolCursor: state.poolCursor, output: state.output,
+    });
+  }
+  function pushUndo() {
+    undoStack.push(snapshot());
+    if (undoStack.length > 30) undoStack.shift();
+  }
+  function restoreSnapshot(str) {
+    try {
+      const d = JSON.parse(str);
+      state = {
+        ...emptyState(), ...d,
+        medias: d.medias.map(m => (m.status === "converting" || m.status === "queued")
+          ? { ...m, status: m.broken ? "error" : "ready", stage: "", progress: m.broken ? 0 : 1, frames: m.broken ? 0 : m.totalFrames }
+          : m),
+        output: { ...emptyState().output, ...d.output, status: d.output && d.output.status === "rendering" ? "cancelled" : (d.output ? d.output.status : "idle") },
+      };
+      if (renderRun) { renderRun.cancelled = true; cancelAnimationFrame(renderRun.raf); renderRun = null; }
+      if (state.selectedId && state.selectedId !== "output" && !getClip(state.selectedId)) state.selectedId = null;
+      normalizeTimelineState();
+    } catch (e) { /* ignore */ }
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    const last = undoStack.pop();
+    restoreSnapshot(last);
+    renderAll();
+    toast("已撤销上一步");
+  }
+
+  function addSamples(batch) {
+    pushUndo();
+    let items;
+    if (batch) {
+      items = SAMPLE_POOL.slice();
+    } else {
+      const cursor = state.poolCursor || 0;
+      items = [SAMPLE_POOL[cursor % SAMPLE_POOL.length]];
+      state.poolCursor = cursor + 1;
+    }
+    const added = items.map(spec => makeMedia(spec));
+    state.medias.push(...added);
+    renderAll();
+    added.forEach((m, i) => {
+      setTimeout(() => queueConvert(m.id), i * 360);
+    });
+    toast(batch ? "已开始导入示例素材（含 1 个损坏文件）" : "已添加 1 个示例素材");
+  }
+
+  function queueConvert(mediaId) {
+    const m = getMedia(mediaId);
+    if (!m) return;
+    m.status = "converting";
+    m.stage = "读取封面…";
+    m.progress = 0;
+    renderAll();
+    let p = 0;
+    const timer = setInterval(() => {
+      const cur = getMedia(mediaId);
+      if (!cur || cur.status !== "converting") { clearInterval(timer); return; }
+      p += cur.broken ? 0.17 : 0.12;
+      if (p >= 1) {
+        clearInterval(timer);
+        if (cur.broken) {
+          cur.status = "error";
+          cur.error = "无法解码这个视频：文件可能已损坏，或不是浏览器支持的格式";
+          cur.stage = "";
+          cur.progress = 0;
+        } else {
+          cur.status = "ready";
+          cur.stage = "";
+          cur.progress = 1;
+          cur.frames = cur.totalFrames;
+          cur.w = state.width;
+          cur.h = state.height;
+        }
+        renderAll();
+        if (!cur.broken) toast(`「${cur.name}」已就绪，可接到链上`);
+      } else {
+        cur.progress = Math.min(0.97, p);
+        cur.stage = p < 0.32 ? "读取封面…" : p < 0.78 ? "转换编码…" : "提取帧数据…";
+        updateMediaCardProgress(mediaId);
+      }
+    }, 110);
+  }
+
+  function addClipFromMedia(mediaId, index) {
+    const media = getMedia(mediaId);
+    if (!media) return;
+    if (media.status !== "ready") {
+      toast("这个素材还不可用，先等它就绪或换一个素材");
+      return;
+    }
+    pushUndo();
+    const clip = defaultClip(media);
+    const at = typeof index === "number" ? clamp(index, 0, state.clips.length) : state.clips.length;
+    state.clips.splice(at, 0, clip);
+    state.selectedId = clip.id;
+    renderAll();
+    const node = document.querySelector(`[data-clip-id="${clip.id}"]`);
+    if (node) node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    toast(`已添加片段：${media.name}`);
+  }
+  function addClipAuto() {
+    const media = firstValidMedia();
+    if (!media) { toast("还没有可用素材，先在左侧添加视频"); return; }
+    addClipFromMedia(media.id);
+  }
+  function insertClipAfterSelected(mediaId) {
+    const sel = getSelectedClip();
+    const idx = sel ? state.clips.indexOf(sel) + 1 : state.clips.length;
+    addClipFromMedia(mediaId, idx);
+  }
+  function insertAt(index, mediaId) {
+    const m = mediaId ? getMedia(mediaId) : firstValidMedia();
+    if (!m) { toast("还没有可用素材，先在左侧添加视频"); return; }
+    addClipFromMedia(m.id, index);
+  }
+  function moveClip(clipId, dir) {
+    const i = state.clips.findIndex(c => c.id === clipId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= state.clips.length) return;
+    pushUndo();
+    const [c] = state.clips.splice(i, 1);
+    state.clips.splice(j, 0, c);
+    renderAll();
+  }
+  function duplicateClip(clipId) {
+    const i = state.clips.findIndex(c => c.id === clipId);
+    if (i < 0) return;
+    pushUndo();
+    const copy = { ...state.clips[i], id: uid("c") };
+    state.clips.splice(i + 1, 0, copy);
+    state.selectedId = copy.id;
+    renderAll();
+    toast("已复制片段");
+  }
+  function deleteClip(clipId) {
+    const i = state.clips.findIndex(c => c.id === clipId);
+    if (i < 0) return;
+    pushUndo();
+    state.clips.splice(i, 1);
+    if (state.selectedId === clipId) {
+      const next = state.clips[Math.min(i, state.clips.length - 1)];
+      state.selectedId = next ? next.id : "output";
+    }
+    renderAll();
+    toast("已删除片段（Ctrl+Z 可撤销）");
+  }
+  function setEffect(clipId, effectId) {
+    const clip = getClip(clipId);
+    if (!clip || !EFFECTS[effectId]) return;
+    if (clip.effect === effectId) return;
+    pushUndo();
+    const wasGlide = clip.effect === "glide";
+    clip.effect = effectId;
+    const media = getMedia(clip.mediaId);
+    if (media) {
+      if (effectId === "glide") {
+        clip.from = clamp(clip.from, 0, Math.max(0, media.frames - 1));
+        clip.duration = 45;
+      } else if (wasGlide) {
+        clip.from = clamp(clip.from, 0, Math.max(0, media.frames - 1));
+        clip.to = clamp(clip.from + Math.max(45, Math.min(120, media.frames)), clip.from + 1, media.frames);
+      } else {
+        clip.to = clamp(clip.to, clip.from + 1, media.frames);
+      }
+    }
+    ephemeralNotes.clear();
+    renderAll();
+  }
+
+  function requestDeleteMedia(mediaId) {
+    const media = getMedia(mediaId);
+    if (!media) return;
+    const used = state.clips.filter(c => c.mediaId === mediaId);
+    if (used.length > 0) {
+      modalState = {
+        title: `删除「${media.name}」？`,
+        body: `它正被链上的 ${used.length} 个片段使用。删除素材会同时移除这些片段；可以用 Ctrl+Z 撤销。`,
+        confirmText: `删除素材和 ${used.length} 个片段`,
+        danger: true,
+        onConfirm: () => doDeleteMedia(mediaId),
+      };
+      renderModal();
+    } else {
+      doDeleteMedia(mediaId);
+    }
+  }
+  function doDeleteMedia(mediaId) {
+    const media = getMedia(mediaId);
+    if (!media) return;
+    pushUndo();
+    state.clips = state.clips.filter(c => c.mediaId !== mediaId);
+    state.medias = state.medias.filter(m => m.id !== mediaId);
+    if (state.selectedId && state.selectedId !== "output" && !getClip(state.selectedId)) state.selectedId = null;
+    modalState = null;
+    renderAll();
+    toast(`已删除素材「${media.name}」`);
+  }
+  function retryMedia(mediaId) {
+    const media = getMedia(mediaId);
+    if (!media) return;
+    media.status = "converting";
+    media.progress = 0;
+    media.stage = "重新读取…";
+    renderAll();
+    setTimeout(() => {
+      const cur = getMedia(mediaId);
+      if (!cur || cur.status !== "converting") return;
+      cur.status = "error";
+      cur.error = "重试失败：文件仍然无法解码，请换一个视频";
+      cur.stage = "";
+      renderAll();
+      toast("重试失败：文件仍然无法解码");
+    }, 650);
+  }
+
+  function resizeAll() {
+    if (ui.resizing) return;
+    const m = readyMismatchedMedias();
+    if (m.length === 0) return;
+    ui.resizing = true;
+    pushUndo();
+    renderAll();
+    setTimeout(() => {
+      state.medias.forEach(media => {
+        if (media.status === "ready") { media.w = state.width; media.h = state.height; }
+      });
+      ui.resizing = false;
+      renderAll();
+      toast(`已按 ${state.width}×${state.height} 重新处理 ${m.length} 个素材`);
+    }, 800);
+  }
+
+  /* ---------- flow ---------- */
+  function checkFlow() {
+    if (ui.flowChecking) return;
+    ui.flowChecking = true;
+    renderAll();
+    setTimeout(() => {
+      ui.flowChecking = false;
+      renderAll();
+      toast(state.flowOnline ? "已连接光流后端（模拟）" : "仍未检测到光流后端（原型里可点「模拟启动后端」）");
+    }, 750);
+  }
+  function toggleFlow() {
+    state.flowOnline = !state.flowOnline;
+    ui.flowChecking = false;
+    renderAll();
+    toast(state.flowOnline ? "光流后端已连接（模拟）" : "已停止光流后端（模拟）");
+  }
+
+  /* ---------- render ---------- */
+  function canStartRender() {
+    if (state.clips.length === 0 || state.output.status === "rendering") return false;
+    if (flowBlocked()) return false;
+    if (readyMismatchedMedias().length > 0 || ui.resizing) return false;
+    return true;
+  }
+
+  function startRender() {
+    if (!canStartRender()) {
+      if (flowBlocked()) toast("有光流片段需要先启动光流后端");
+      else if (readyMismatchedMedias().length) toast("先重新处理尺寸不一致的素材");
+      else if (state.clips.length === 0) toast("先在链上添加至少一个片段");
+      return;
+    }
+    const hadResult = state.output.result || null;
+    const flowCount = state.clips.filter(c => c.effect === "flow").length;
+    const stats = totalStats();
+    state.output = {
+      status: "rendering",
+      progress: 0,
+      stage: flowCount > 0 ? "准备光流计算…" : "准备写入 MP4…",
+      result: hadResult,
+    };
+    state.selectedId = "output";
+    renderAll();
+
+    const run = { cancelled: false, raf: 0, startedAt: performance.now(), totalMs: 3200 + flowCount * 1400 };
+    renderRun = run;
+    const flowStageEnd = flowCount > 0 ? 0.55 : 0;
+
+    const tick = now => {
+      if (run.cancelled) return;
+      const p = Math.min(1, (now - run.startedAt) / run.totalMs);
+      let stage;
+      if (flowCount > 0 && p < flowStageEnd) {
+        const fp = p / flowStageEnd;
+        stage = fp < 0.22 ? `光流计算 1/${flowCount} · 上传素材` : `光流计算 1/${flowCount} · 稠密光流推移中`;
+      } else {
+        stage = "写入 MP4 · 封装成片";
+      }
+      state.output.progress = Math.max(state.output.progress, p);
+      state.output.stage = stage;
+      updateRenderProgressDom();
+      if (p >= 1) {
+        run.raf = 0;
+        renderRun = null;
+        const prevVersion = hadResult ? hadResult.version : 0;
+        state.output = {
+          status: "done", progress: 1, stage: "完成",
+          result: {
+            version: prevVersion + 1,
+            seconds: stats.seconds,
+            frames: stats.frames,
+            width: state.width,
+            height: state.height,
+            clipCount: state.clips.length,
+            signature: timelineSignature(),
+            at: Date.now(),
+          },
+        };
+        renderAll();
+        toast(`渲染完成 · 成片 v${prevVersion + 1}（${stats.seconds.toFixed(2)} 秒）`);
+        return;
+      }
+      run.raf = requestAnimationFrame(tick);
+    };
+    run.raf = requestAnimationFrame(tick);
+  }
+
+  function updateRenderProgressDom() {
+    const o = state.output;
+    const pct = Math.round(o.progress * 100);
+    const bar = $("#renderBar");
+    const pctEl = $("#renderPct");
+    const stageEl = $("#renderStageText");
+    if (bar) bar.style.width = pct + "%";
+    if (pctEl) pctEl.textContent = pct + "%";
+    if (stageEl) stageEl.textContent = o.stage;
+    const barWrap = $(".progress-bar");
+    if (barWrap) barWrap.setAttribute("aria-valuenow", String(pct));
+    const flowStage = $('[data-stage="flow"]');
+    const writeStage = $('[data-stage="write"]');
+    const inFlow = o.stage.includes("光流");
+    const inWrite = o.stage.includes("写入") || o.progress >= 1;
+    if (flowStage) {
+      flowStage.classList.toggle("active", inFlow);
+      flowStage.classList.toggle("done", !inFlow && (inWrite || o.progress > 0));
+    }
+    if (writeStage) {
+      writeStage.classList.toggle("active", inWrite && o.progress < 1);
+      writeStage.classList.toggle("done", o.progress >= 1);
+    }
+  }
+
+  function cancelRender() {
+    if (!state.output || state.output.status !== "rendering") return;
+    if (renderRun) {
+      renderRun.cancelled = true;
+      cancelAnimationFrame(renderRun.raf);
+      renderRun = null;
+    }
+    state.output.status = "cancelled";
+    state.output.progress = 0;
+    state.output.stage = "";
+    renderAll();
+    toast(state.output.result ? "已取消渲染，上一次成片仍保留" : "已取消渲染");
+  }
+
+  /* =========================================================
+   * 参数更新（不整页重绘，避免拖动滑条时丢焦点）
+   * ========================================================= */
+  function applyParam(clipId, field, rawValue) {
+    const clip = getClip(clipId);
+    if (!clip) return null;
+    const media = getMedia(clip.mediaId);
+    if (!media) return null;
+    const def = FIELD_DEFS[field];
+    if (!def) return null;
+    const num = Number(rawValue);
+    if (!Number.isFinite(num)) return null;
+    const min = def.min(clip, media);
+    const max = def.max(clip, media);
+    let value = clamp(num, min, max);
+    if (field === "from" || field === "to" || field === "duration" || field === "flowWindow" || field === "repeat") value = Math.round(value);
+    const clamped = Math.abs(value - num) > 1e-9;
+    clip[field] = value;
+
+    if (field === "from" && clip.effect !== "glide") {
+      if (clip.to <= clip.from) clip.to = Math.min(media.frames, clip.from + 1);
+    }
+    if (field === "to") {
+      if (clip.to <= clip.from) { clip.to = Math.min(media.frames, clip.from + 1); }
+    }
+    if (field === "from") {
+      // 起点变更后，to 的下限随之变化
+      if (clip.effect !== "glide") {
+        const maxTo = media.frames;
+        clip.to = clamp(clip.to, clip.from + 1, maxTo);
+      }
+    }
+    const noteKey = `${clipId}:${field}`;
+    if (clamped) {
+      ephemeralNotes.set(noteKey, { text: `已调整到 ${formatFieldValue(field, value)}（范围 ${formatFieldValue(field, def.min(clip, media))}–${formatFieldValue(field, def.max(clip, media))}）`, warn: true });
+    } else {
+      ephemeralNotes.delete(noteKey);
+    }
+    return { value, clamped, min: def.min(clip, media), max: def.max(clip, media) };
+  }
+
+  function syncParamDom(clipId, field, value) {
+    const clip = getClip(clipId);
+    if (!clip) return;
+    const media = getMedia(clip.mediaId);
+    $$(`[data-param="${field}"][data-clip="${clipId}"]`).forEach(inp => {
+      if (document.activeElement === inp && inp.type === "number") return;
+      inp.value = String(value);
+    });
+    const noteKey = `${clipId}:${field}`;
+    const note = ephemeralNotes.get(noteKey);
+    const noteEl = document.querySelector(`[data-note="${noteKey}"]`);
+    if (noteEl) {
+      noteEl.textContent = note ? note.text : FIELD_DEFS[field].hint(clip);
+      noteEl.classList.toggle("warn", !!(note && note.warn));
+    }
+    const box = document.querySelector(`[data-param-box="${noteKey}"]`);
+    if (box) box.classList.toggle("is-clamped", !!(note && note.warn));
+    // to 的滑块与数字范围可能随 from 变化，同步 min/max
+    if (clip.effect !== "glide") {
+      const toDef = FIELD_DEFS.to;
+      const toMin = toDef.min(clip, media);
+      const toMax = toDef.max(clip, media);
+      $$(`[data-param="to"][data-clip="${clipId}"]`).forEach(inp => {
+        inp.min = String(toMin); inp.max = String(toMax);
+        if (document.activeElement !== inp) inp.value = String(clip.to);
+      });
+      const toNoteKey = `${clipId}:to`;
+      const toRange = document.querySelector(`[data-param-box="${toNoteKey}"] .param-range`);
+      if (toRange) toRange.textContent = `${toMin}–${toMax}`;
+    }
+  }
+
+  function refreshDerived() {
+    state.clips.forEach(clip => {
+      const media = getMedia(clip.mediaId);
+      const totalFrames = clipTotalFrames(clip, media);
+      const durEl = document.querySelector(`[data-out="clip-dur-${clip.id}"]`);
+      if (durEl) durEl.textContent = `${fmtSec(totalFrames)} 秒`;
+      const resEl = document.querySelector(`[data-out="clip-result-${clip.id}"]`);
+      if (resEl) resEl.textContent = `本段 ${fmtSec(totalFrames)} 秒 · ${totalFrames} 帧${clip.repeat > 1 ? `（重复 ${clip.repeat} 次）` : ""}`;
+      if (clip.effect !== "glide" && media) {
+        const fill = document.querySelector(`[data-out="clip-range-fill-${clip.id}"]`);
+        if (fill) {
+          const totalSrc = media.frames || 1;
+          fill.style.left = `${(clip.from / totalSrc) * 100}%`;
+          fill.style.width = `${Math.max(1, ((clip.to - clip.from) / totalSrc) * 100)}%`;
+        }
+      }
+    });
+
+    const stats = totalStats();
+    const totalTime = document.querySelector('[data-out="total-time"]');
+    if (totalTime) totalTime.textContent = `${stats.seconds.toFixed(2)} 秒`;
+    const totalMeta = document.querySelector('[data-out="total-meta"]');
+    if (totalMeta) totalMeta.textContent = `成片约 ${stats.frames} 帧 · ${state.clips.length} 个片段 · ${state.width}×${state.height}`;
+
+    const clip = getSelectedClip();
+    if (clip) {
+      const media = getMedia(clip.mediaId);
+      const totalFrames = clipTotalFrames(clip, media);
+      const inspDur = document.querySelector('[data-out="insp-duration"]');
+      if (inspDur) inspDur.textContent = `${fmtSec(totalFrames)} 秒 · ${totalFrames} 帧`;
+      const fromEl = document.querySelector('[data-out="insp-from"]');
+      const toEl = document.querySelector('[data-out="insp-to"]');
+      if (fromEl) fromEl.textContent = String(clip.from);
+      if (toEl) toEl.textContent = String(clip.effect === "glide" ? clip.duration : clip.to);
+      const rangeSec = document.querySelector('[data-out="insp-range-sec"]');
+      if (rangeSec) {
+        rangeSec.textContent = clip.effect === "glide"
+          ? `第 ${clip.from} 帧 · ${calcSourceTime(clip.from)} 秒`
+          : `取 [${clip.from}, ${clip.to}) · ${clip.to - clip.from} 帧`;
+      }
+      const fill = document.querySelector('[data-out="insp-range-fill"]');
+      if (fill && media) {
+        const totalSrc = media.frames || 1;
+        fill.style.left = `${(clip.from / totalSrc) * 100}%`;
+        fill.style.width = `${Math.max(0.5, ((clip.to - clip.from) / totalSrc) * 100)}%`;
+      }
+      const rangeLabels = document.querySelectorAll(".insp-body .range-labels span");
+      if (rangeLabels.length === 2 && clip.effect !== "glide") {
+        rangeLabels[0].innerHTML = `起点 <b data-out="insp-from">${clip.from}</b> 帧 · ${calcSourceTime(clip.from)}s`;
+        rangeLabels[1].innerHTML = `终点 <b data-out="insp-to">${clip.to}</b> 帧 · ${calcSourceTime(clip.to)}s`;
+      }
+      drawPreviewFrame();
+      updatePreviewUi();
+    }
+    drawAllCanvases();
+    saveDraft();
+  }
+
+  /* =========================================================
+   * 事件绑定
+   * ========================================================= */
+  document.addEventListener("click", evt => {
+    const actionEl = evt.target.closest("[data-action]");
+    if (actionEl) {
+      const action = actionEl.dataset.action;
+      const clipId = actionEl.dataset.clip;
+      switch (action) {
+        case "undo": undo(); return;
+        case "reset-demo": {
+          pushUndo();
+          state = emptyState();
+          modalState = null;
+          ui = { flowOpen: false, flowChecking: false, resizing: false };
+          ephemeralNotes.clear();
+          try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+          if (renderRun) { renderRun.cancelled = true; cancelAnimationFrame(renderRun.raf); renderRun = null; }
+          cancelAnimationFrame(preview.raf);
+          preview = { raf: 0, playing: false, t: 0, clipId: null, last: 0 };
+          renderAll();
+          toast("已重置演示");
+          return;
+        }
+        case "add-media-one": addSamples(false); return;
+        case "add-sample-all": addSamples(true); return;
+        case "add-clip": addClipFromMedia(actionEl.dataset.media); return;
+        case "add-clip-auto": addClipAuto(); return;
+        case "insert-clip-after-selected": insertClipAfterSelected(actionEl.dataset.media); return;
+        case "insert-at": insertAt(Number(actionEl.dataset.index), null); return;
+        case "move-up": moveClip(clipId, -1); return;
+        case "move-down": moveClip(clipId, 1); return;
+        case "duplicate-clip": duplicateClip(clipId); return;
+        case "delete-clip": deleteClip(clipId); return;
+        case "set-effect": setEffect(clipId, actionEl.dataset.effect); return;
+        case "switch-effect": setEffect(clipId, actionEl.dataset.effect); return;
+        case "delete-media": requestDeleteMedia(actionEl.dataset.media); return;
+        case "retry-media": retryMedia(actionEl.dataset.media); return;
+        case "flow-popover": ui.flowOpen = !ui.flowOpen; renderTopbarBits(); return;
+        case "flow-check": checkFlow(); return;
+        case "flow-toggle": toggleFlow(); return;
+        case "resize-all": resizeAll(); return;
+        case "render-start": startRender(); return;
+        case "render-cancel": cancelRender(); return;
+        case "download": {
+          const r = state.output.result;
+          toast(r ? `原型：已模拟下载 datamosh_成片_v${r.version}.mp4（${r.seconds.toFixed(2)} 秒）` : "还没有可下载的成片");
+          return;
+        }
+        case "reencode": toast("原型：重新编码为 H.264（模拟，不实际转码）"); return;
+        case "preview-toggle": togglePreview(); return;
+        case "modal-cancel": modalState = null; renderModal(); return;
+        case "modal-confirm": {
+          const fn = modalState && modalState.onConfirm;
+          modalState = null;
+          renderModal();
+          if (fn) fn();
+          return;
+        }
+      }
+    }
+
+    if (evt.target.closest("[data-modal-backdrop]") && evt.target.matches("[data-modal-backdrop]")) {
+      modalState = null; renderModal(); return;
+    }
+    if (ui.flowOpen && !evt.target.closest(".flow-wrap")) {
+      ui.flowOpen = false; renderTopbarBits();
+    }
+
+    const clipNode = evt.target.closest(".clip-node");
+    if (clipNode && !evt.target.closest("button,select,input,label,a,details,summary,textarea,.drag-handle")) {
+      const id = clipNode.dataset.clipId;
+      if (state.selectedId !== id) { state.selectedId = id; renderAll(); }
+      return;
+    }
+    const outputNode = evt.target.closest(".output-node");
+    if (outputNode && !evt.target.closest("button,select,input,label,a,details,summary,textarea")) {
+      if (state.selectedId !== "output") { state.selectedId = "output"; renderAll(); }
+      return;
+    }
+    const emptyDrop = evt.target.closest("#emptyDrop");
+    if (emptyDrop && !evt.target.closest("button")) {
+      addSamples(true);
+      return;
+    }
+  });
+
+  document.addEventListener("input", evt => {
+    const target = evt.target;
+    if (target.id === "previewScrub") {
+      preview.t = clamp(Number(target.value) / 1000, 0, 1);
+      preview.playing = false;
+      drawPreviewFrame();
+      updatePreviewUi();
+      return;
+    }
+    if (target.matches('input[type="range"][data-param]')) {
+      const clipId = target.dataset.clip;
+      const field = target.dataset.param;
+      const res = applyParam(clipId, field, target.value);
+      if (!res) return;
+      // 数字框同步显示当前（含 clamp 后的）值
+      const numInput = document.querySelector(`input[type="number"][data-param="${field}"][data-clip="${clipId}"]`);
+      if (numInput) numInput.value = String(res.value);
+      syncParamDom(clipId, field, res.value);
+      refreshDerived();
+    }
+  });
+
+  document.addEventListener("change", evt => {
+    const target = evt.target;
+    if (target.matches('input[type="number"][data-param]')) {
+      const clipId = target.dataset.clip;
+      const field = target.dataset.param;
+      const res = applyParam(clipId, field, target.value);
+      if (!res) { renderAll(); return; }
+      target.value = String(res.value);
+      syncParamDom(clipId, field, res.value);
+      refreshDerived();
+      return;
+    }
+    if (target.matches('input[type="checkbox"][data-check="keepKeys"]')) {
+      const clip = getClip(target.dataset.clip);
+      if (!clip) return;
+      pushUndo();
+      clip.keepKeys = target.checked;
+      renderAll();
+      return;
+    }
+    if (target.matches('select[data-select="clip-media"]')) {
+      const clip = getClip(target.dataset.clip);
+      const media = getMedia(target.value);
+      if (!clip || !media || media.status !== "ready") { renderAll(); return; }
+      pushUndo();
+      clip.mediaId = media.id;
+      clip.from = clamp(clip.from, 0, Math.max(0, media.frames - 1));
+      clip.to = clamp(clip.to, clip.from + 1, media.frames);
+      if (clip.effect === "glide" && clip.from > media.frames - 1) clip.from = media.frames - 1;
+      renderAll();
+      return;
+    }
+    if (target.matches('select[data-select="resolution"]')) {
+      const r = RESOLUTIONS.find(x => x.value === target.value);
+      if (!r) return;
+      pushUndo();
+      state.width = r.w; state.height = r.h;
+      renderAll();
+      if (readyMismatchedMedias().length > 0) toast(`分辨率已改为 ${r.w}×${r.h}，${readyMismatchedMedias().length} 个素材需重新处理`);
+      return;
+    }
+  });
+
+  /* ---------- 拖拽重排 ---------- */
+  document.addEventListener("dragstart", evt => {
+    const handle = evt.target.closest("[data-drag-handle]");
+    if (!handle) return;
+    const clipId = handle.dataset.dragHandle;
+    dragState = { clipId, targetId: null, pos: null };
+    evt.dataTransfer.effectAllowed = "move";
+    try { evt.dataTransfer.setData("text/plain", clipId); } catch (e) {}
+    const node = handle.closest(".clip-node");
+    if (node) setTimeout(() => node.classList.add("dragging"), 0);
+  });
+
+  document.addEventListener("dragover", evt => {
+    if (!dragState.clipId) return;
+    const node = evt.target.closest(".clip-node");
+    if (!node || node.dataset.clipId === dragState.clipId) return;
+    evt.preventDefault();
+    const rect = node.getBoundingClientRect();
+    const pos = evt.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    $$(".clip-node.drop-before, .clip-node.drop-after").forEach(n => {
+      if (n !== node) n.classList.remove("drop-before", "drop-after");
+    });
+    node.classList.toggle("drop-before", pos === "before");
+    node.classList.toggle("drop-after", pos === "after");
+    dragState.targetId = node.dataset.clipId;
+    dragState.pos = pos;
+  });
+
+  document.addEventListener("drop", evt => {
+    if (!dragState.clipId) return;
+    evt.preventDefault();
+    const draggedId = dragState.clipId;
+    const targetId = dragState.targetId;
+    const pos = dragState.pos;
+    cleanupDrag();
+    if (!targetId || targetId === draggedId) return;
+    const from = state.clips.findIndex(c => c.id === draggedId);
+    if (from < 0) return;
+    pushUndo();
+    const [moved] = state.clips.splice(from, 1);
+    let to = state.clips.findIndex(c => c.id === targetId);
+    if (to < 0) { state.clips.splice(from, 0, moved); return; }
+    if (pos === "after") to += 1;
+    state.clips.splice(to, 0, moved);
+    renderAll();
+    toast("已调整片段顺序");
+  });
+
+  document.addEventListener("dragend", () => cleanupDrag());
+
+  function cleanupDrag() {
+    dragState = { clipId: null, targetId: null, pos: null };
+    $$(".clip-node.dragging, .clip-node.drop-before, .clip-node.drop-after").forEach(n => {
+      n.classList.remove("dragging", "drop-before", "drop-after");
+    });
+  }
+
+  /* ---------- 拖入文件（模拟） ---------- */
+  document.addEventListener("dragover", evt => {
+    if (dragState.clipId) return;
+    if (evt.dataTransfer && Array.from(evt.dataTransfer.types || []).includes("Files")) {
+      evt.preventDefault();
+      const drop = $("#emptyDrop");
+      if (drop) drop.classList.add("dragover");
+    }
+  });
+  document.addEventListener("dragleave", evt => {
+    if (evt.relatedTarget === null) {
+      const drop = $("#emptyDrop");
+      if (drop) drop.classList.remove("dragover");
+    }
+  });
+  document.addEventListener("drop", evt => {
+    if (dragState.clipId) return;
+    const drop = $("#emptyDrop");
+    if (drop) drop.classList.remove("dragover");
+    if (evt.dataTransfer && Array.from(evt.dataTransfer.types || []).includes("Files")) {
+      evt.preventDefault();
+      addSamples(false);
+    }
+  });
+
+  /* ---------- 键盘 ---------- */
+  document.addEventListener("keydown", evt => {
+    const editing = evt.target && (evt.target.matches("input, textarea, select") || evt.target.isContentEditable);
+    if (evt.key === "Escape") {
+      if (modalState) { modalState = null; renderModal(); return; }
+      if (ui.flowOpen) { ui.flowOpen = false; renderTopbarBits(); return; }
+    }
+    if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "z") {
+      if (editing) return;
+      evt.preventDefault();
+      undo();
+      return;
+    }
+    if ((evt.key === "Delete" || evt.key === "Backspace") && !editing) {
+      const sel = getSelectedClip();
+      if (sel) { evt.preventDefault(); deleteClip(sel.id); }
+    }
+  });
+
+  /* =========================================================
+   * 启动
+   * ========================================================= */
+  const restored = loadDraft();
+  renderAll();
+  if (restored) {
+    setTimeout(() => toast("已恢复上次草稿（刷新不丢时间线与参数）"), 200);
+  }
+})();
+</script>
+</body>
+</html>

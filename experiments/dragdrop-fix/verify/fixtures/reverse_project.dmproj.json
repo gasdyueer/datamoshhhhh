@@ -1,0 +1,61 @@
+{
+  "format": "datamoshhhhh-project",
+  "schemaVersion": 1,
+  "savedAt": "2026-12-19T11:15:55.066Z",
+  "app": {
+    "name": "datamoshhhhh",
+    "version": "0.1.0"
+  },
+  "project": {
+    "name": "未命名工程",
+    "output": {
+      "width": 854,
+      "height": 480
+    },
+    "sources": [
+      {
+        "id": "m_mxubmojy_2",
+        "name": "gray_frames_10fps05.mp4",
+        "originalName": "gray_frames_10fps05.mp4",
+        "fileSize": 2115,
+        "lastModified": 1797678944316,
+        "mime": "video/mp4",
+        "frames": 10,
+        "width": 854,
+        "height": 480,
+        "nativeWidth": 320,
+        "nativeHeight": 180,
+        "fps": 1,
+        "durationSeconds": 20
+      }
+    ],
+    "clips": [
+      {
+        "id": "c_mxubmpil_3",
+        "mediaId": "m_mxubmojy_2",
+        "effect": "copy",
+        "from": 2,
+        "to": 6,
+        "rate": 0.5,
+        "duration": 45,
+        "flowScale": 0.65,
+        "flowAnchor": 1,
+        "flowWindow": 2,
+        "repeat": 1,
+        "keepKeys": true,
+        "reverse": true
+      }
+    ],
+    "selectedId": "output",
+    "lastRender": {
+      "version": 4,
+      "seconds": 8,
+      "frames": 8,
+      "width": 854,
+      "height": 480,
+      "clipCount": 1,
+      "signature": "{\"w\":854,\"h\":480,\"clips\":[[\"m_mxubmojy_2\",\"stretch\",2,6,0.5,45,1,true,true,0.65,1,2]]}",
+      "createdAt": 1797678954204
+    }
+  }
+}

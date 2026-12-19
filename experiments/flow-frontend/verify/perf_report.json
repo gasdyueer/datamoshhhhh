@@ -1,0 +1,224 @@
+{
+  "health": {
+    "ok": true,
+    "gpu": true,
+    "device": "nvidia · lovelace",
+    "error": null,
+    "detail": null,
+    "modelState": "idle",
+    "modelProgress": 0,
+    "modelError": null,
+    "checked": true
+  },
+  "healthAfter": {
+    "ok": true,
+    "gpu": true,
+    "device": "nvidia · lovelace",
+    "error": null,
+    "detail": null,
+    "modelState": "ready",
+    "modelProgress": 1,
+    "modelError": null,
+    "checked": true
+  },
+  "runs": [
+    {
+      "label": "warmup-480",
+      "w": 480,
+      "h": 270,
+      "inFrame": 10,
+      "outFrame": 13,
+      "window": 2,
+      "frames": 3,
+      "flows": 4,
+      "blobBytes": 44556,
+      "wallMs": 2233.699999999255,
+      "timing": {
+        "modelMs": 1322.660000000149,
+        "decodeMs": 202.20500000193715,
+        "inferMs": 629.0650000050664,
+        "composeMs": 14.07999999821186,
+        "encodeMs": 36.35999999195337,
+        "totalMs": 2233.105000000447,
+        "frames": 3
+      },
+      "summary": {
+        "modelMs": 1322.7,
+        "decodeMs": 202.2,
+        "inferMs": 629.1,
+        "inferPerFlowMs": 157.27,
+        "composeMs": 14.1,
+        "composePerFrameMs": 4.69,
+        "encodeMs": 36.4,
+        "encodePerFrameMs": 12.12,
+        "totalMs": 2233.1,
+        "wallMs": 2233.7
+      }
+    },
+    {
+      "label": "bench-480-a",
+      "w": 480,
+      "h": 270,
+      "inFrame": 10,
+      "outFrame": 40,
+      "window": 2,
+      "frames": 30,
+      "flows": 31,
+      "blobBytes": 63329,
+      "wallMs": 1524.629999998957,
+      "timing": {
+        "modelMs": 0,
+        "decodeMs": 306.67000000178814,
+        "inferMs": 1036.1549999937415,
+        "composeMs": 135.12999999523163,
+        "encodeMs": 44.4549999833107,
+        "totalMs": 1524.5249999985099,
+        "frames": 30
+      },
+      "summary": {
+        "modelMs": 0,
+        "decodeMs": 306.7,
+        "inferMs": 1036.2,
+        "inferPerFlowMs": 33.42,
+        "composeMs": 135.1,
+        "composePerFrameMs": 4.5,
+        "encodeMs": 44.5,
+        "encodePerFrameMs": 1.48,
+        "totalMs": 1524.5,
+        "wallMs": 1524.6
+      }
+    },
+    {
+      "label": "bench-480-b",
+      "w": 480,
+      "h": 270,
+      "inFrame": 10,
+      "outFrame": 40,
+      "window": 2,
+      "frames": 30,
+      "flows": 31,
+      "blobBytes": 63329,
+      "wallMs": 1473.2750000022352,
+      "timing": {
+        "modelMs": 0,
+        "decodeMs": 291.1000000014901,
+        "inferMs": 1001.8249999992549,
+        "composeMs": 128.3850000090897,
+        "encodeMs": 49.92999999970198,
+        "totalMs": 1473.2050000019372,
+        "frames": 30
+      },
+      "summary": {
+        "modelMs": 0,
+        "decodeMs": 291.1,
+        "inferMs": 1001.8,
+        "inferPerFlowMs": 32.32,
+        "composeMs": 128.4,
+        "composePerFrameMs": 4.28,
+        "encodeMs": 49.9,
+        "encodePerFrameMs": 1.66,
+        "totalMs": 1473.2,
+        "wallMs": 1473.3
+      }
+    },
+    {
+      "label": "warmup-720",
+      "w": 1280,
+      "h": 720,
+      "inFrame": 10,
+      "outFrame": 13,
+      "window": 2,
+      "frames": 3,
+      "flows": 4,
+      "blobBytes": 191558,
+      "wallMs": 839.7749999985099,
+      "timing": {
+        "modelMs": 0,
+        "decodeMs": 64.8450000025332,
+        "inferMs": 696.515000000596,
+        "composeMs": 27.605000004172325,
+        "encodeMs": 47.15999999269843,
+        "totalMs": 839.4899999983609,
+        "frames": 3
+      },
+      "summary": {
+        "modelMs": 0,
+        "decodeMs": 64.8,
+        "inferMs": 696.5,
+        "inferPerFlowMs": 174.13,
+        "composeMs": 27.6,
+        "composePerFrameMs": 9.2,
+        "encodeMs": 47.2,
+        "encodePerFrameMs": 15.72,
+        "totalMs": 839.5,
+        "wallMs": 839.8
+      }
+    },
+    {
+      "label": "bench-720-a",
+      "w": 1280,
+      "h": 720,
+      "inFrame": 10,
+      "outFrame": 40,
+      "window": 2,
+      "frames": 30,
+      "flows": 31,
+      "blobBytes": 343175,
+      "wallMs": 5659.209999997169,
+      "timing": {
+        "modelMs": 0,
+        "decodeMs": 308.43999999016523,
+        "inferMs": 5002.514999996871,
+        "composeMs": 287.9800000153482,
+        "encodeMs": 55.685000006109476,
+        "totalMs": 5659.110000003129,
+        "frames": 30
+      },
+      "summary": {
+        "modelMs": 0,
+        "decodeMs": 308.4,
+        "inferMs": 5002.5,
+        "inferPerFlowMs": 161.37,
+        "composeMs": 288.0,
+        "composePerFrameMs": 9.6,
+        "encodeMs": 55.7,
+        "encodePerFrameMs": 1.86,
+        "totalMs": 5659.1,
+        "wallMs": 5659.2
+      }
+    },
+    {
+      "label": "bench-720-b",
+      "w": 1280,
+      "h": 720,
+      "inFrame": 10,
+      "outFrame": 40,
+      "window": 2,
+      "frames": 30,
+      "flows": 31,
+      "blobBytes": 343187,
+      "wallMs": 5914.47500000149,
+      "timing": {
+        "modelMs": 0,
+        "decodeMs": 367.0149999894202,
+        "inferMs": 5180.059999998659,
+        "composeMs": 302.66999999806285,
+        "encodeMs": 62.350000001490116,
+        "totalMs": 5914.394999999553,
+        "frames": 30
+      },
+      "summary": {
+        "modelMs": 0,
+        "decodeMs": 367.0,
+        "inferMs": 5180.1,
+        "inferPerFlowMs": 167.1,
+        "composeMs": 302.7,
+        "composePerFrameMs": 10.09,
+        "encodeMs": 62.4,
+        "encodePerFrameMs": 2.08,
+        "totalMs": 5914.4,
+        "wallMs": 5914.5
+      }
+    }
+  ]
+}

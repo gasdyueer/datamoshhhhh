@@ -1,0 +1,82 @@
+{
+  "ifnet_dynamic.onnx|480x270|real|cuda|torch-cuda": {
+    "max_abs_diff_px": 0.03354343771934509,
+    "mean_abs_diff_px": 0.00011044347775168717,
+    "ref_abs_max_px": 3.057992935180664,
+    "ref_abs_mean_px": 0.12963950634002686,
+    "shape": [
+      270,
+      480
+    ]
+  },
+  "ifnet_dynamic.onnx|480x270|real|cpu|torch-cuda": {
+    "max_abs_diff_px": 0.010335981845855713,
+    "mean_abs_diff_px": 0.00010740081779658794,
+    "ref_abs_max_px": 3.0579922199249268,
+    "ref_abs_mean_px": 0.129639133810997,
+    "shape": [
+      270,
+      480
+    ]
+  },
+  "ifnet_dynamic.onnx|480x270|random|cuda|torch-cuda": {
+    "max_abs_diff_px": 0.9348530769348145,
+    "mean_abs_diff_px": 0.012695513665676117,
+    "ref_abs_max_px": 17.566429138183594,
+    "ref_abs_mean_px": 5.063361167907715,
+    "shape": [
+      270,
+      480
+    ]
+  },
+  "ifnet_dynamic.onnx|480x270|random|cpu|torch-cuda": {
+    "max_abs_diff_px": 1.4018239974975586,
+    "mean_abs_diff_px": 0.01604398339986801,
+    "ref_abs_max_px": 17.565078735351562,
+    "ref_abs_mean_px": 5.06326150894165,
+    "shape": [
+      270,
+      480
+    ]
+  },
+  "ifnet_dynamic.onnx|1280x720|real|cuda|torch-cuda": {
+    "max_abs_diff_px": 0.008353650569915771,
+    "mean_abs_diff_px": 0.00019445274665486068,
+    "ref_abs_max_px": 8.223724365234375,
+    "ref_abs_mean_px": 0.743013322353363,
+    "shape": [
+      720,
+      1280
+    ]
+  },
+  "ifnet_dynamic.onnx|1280x720|real|cpu|torch-cuda": {
+    "max_abs_diff_px": 0.0073266178369522095,
+    "mean_abs_diff_px": 0.0001498777128290385,
+    "ref_abs_max_px": 8.223730087280273,
+    "ref_abs_mean_px": 0.7430133819580078,
+    "shape": [
+      720,
+      1280
+    ]
+  },
+  "ifnet_dynamic.onnx|1280x720|random|cuda|torch-cuda": {
+    "max_abs_diff_px": 2.494415283203125,
+    "mean_abs_diff_px": 0.03686164692044258,
+    "ref_abs_max_px": 34.12379455566406,
+    "ref_abs_mean_px": 11.307486534118652,
+    "shape": [
+      720,
+      1280
+    ]
+  },
+  "ifnet_dynamic.onnx|1280x720|random|cpu|torch-cuda": {
+    "max_abs_diff_px": 2.7560081481933594,
+    "mean_abs_diff_px": 0.04985153302550316,
+    "ref_abs_max_px": 34.12388610839844,
+    "ref_abs_mean_px": 11.307483673095703,
+    "shape": [
+      720,
+      1280
+    ]
+  }
+}

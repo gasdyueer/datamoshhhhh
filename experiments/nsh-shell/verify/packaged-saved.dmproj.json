@@ -1,0 +1,61 @@
+{
+  "format": "datamoshhhhh-project",
+  "schemaVersion": 1,
+  "savedAt": "2026-12-19T11:51:35.360Z",
+  "app": {
+    "name": "datamoshhhhh",
+    "version": "0.1.0"
+  },
+  "project": {
+    "name": "未命名工程",
+    "output": {
+      "width": 1920,
+      "height": 1080
+    },
+    "sources": [
+      {
+        "id": "m_mxucvkkd_1",
+        "name": "test-small.mp4",
+        "originalName": "test-small.mp4",
+        "fileSize": 9071,
+        "lastModified": 1797679633980,
+        "mime": "video/mp4",
+        "frames": 20,
+        "width": 1920,
+        "height": 1080,
+        "nativeWidth": 160,
+        "nativeHeight": 120,
+        "fps": 10,
+        "durationSeconds": 2
+      }
+    ],
+    "clips": [
+      {
+        "id": "c_mxucvnsu_2",
+        "mediaId": "m_mxucvkkd_1",
+        "effect": "flow",
+        "from": 0,
+        "to": 20,
+        "rate": 0.5,
+        "duration": 45,
+        "flowScale": 0.65,
+        "flowAnchor": 1,
+        "flowWindow": 2,
+        "repeat": 1,
+        "keepKeys": false,
+        "reverse": false
+      }
+    ],
+    "selectedId": "output",
+    "lastRender": {
+      "version": 1,
+      "seconds": 0.6666666666666666,
+      "frames": 20,
+      "width": 1920,
+      "height": 1080,
+      "clipCount": 1,
+      "signature": "{\"w\":1920,\"h\":1080,\"clips\":[[\"m_mxucvkkd_1\",\"flow\",0,20,0.5,45,1,false,false,0.65,1,2]]}",
+      "createdAt": 1797681057743
+    }
+  }
+}

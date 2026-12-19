@@ -1,0 +1,169 @@
+{
+  "steps": [
+    "PASS copy 正向/倒序帧序列正确",
+    "PASS 倒放可选取最后一帧且单帧不越界",
+    "PASS stretch 倒放帧数与正序一致且按逆序序列采样",
+    "PASS flowSignature / timelineSignature 纳入 reverse",
+    "PASS normalizeClip 保留合法区间并 clamp 越界终点",
+    "PASS defaultClip 默认正向 reverse=false",
+    "PASS 节点区域存在「倒放」开关按钮",
+    "PASS 倒放按钮默认关闭且 aria-pressed=false",
+    "PASS 正向时标签为起点帧/终点帧（不含）",
+    "PASS 正向区间摘要 [2, 6)",
+    "PASS 正向复制帧 [2,6) 输出帧序为 2,3,4,5",
+    "PASS 点击后倒放开启 aria-pressed/data-reverse/样式",
+    "PASS 倒放后起点/终点标签随方向变化且仍含终点帧（不含）",
+    "PASS 倒放后区间条标明源帧倒序方向 5 → 2",
+    "PASS 检查器同步倒放方向与首帧预览",
+    "PASS 切换倒放不破坏合法区间（from/to 仍为 2/6）",
+    "PASS 切换倒放后旧成片标记缓存失效",
+    "PASS 倒放复制帧 [2,6) 帧数一致且帧序反转为 5,4,3,2",
+    "PASS 倒放与正向成片内容确实不同",
+    "PASS 倒放下终点帧越界仍 clamp 到素材总帧数 10",
+    "PASS 终点帧=10 时倒放首帧显示源帧 9（最后一帧）",
+    "PASS 倒放下起点帧上限仍为 frames-1=9",
+    "PASS 正/倒放来回切换后合法区间 [2,10) 保持不变",
+    "PASS 倒放 [2,10) 输出 9,8,7,6,5,4,3,2（含最后一帧 9）",
+    "PASS 变速拉伸倒放帧数 8 且按逆序序列采样 5,5,4,4,3,3,2,2",
+    "PASS 工程文件 schemaVersion 保持 1 且 clip 包含 reverse=true",
+    "PASS 旧工程缺 reverse 字段可加载并默认正向",
+    "PASS 工程加载恢复 reverse=true 与倒放 UI",
+    "PASS 旧草稿缺 reverse 字段恢复后默认正向",
+    "PASS 光流引擎真实 WebGPU：正向输入帧序为 2,3,4,5",
+    "PASS 光流引擎真实 WebGPU：倒放输入帧序为 5,4,3,2",
+    "PASS 光流片段节点显示倒放方向与计算帧数提示",
+    "PASS 光流倒放渲染成功并生成带「倒放」标记的中间产物",
+    "PASS 光流倒放缓存签名命中：同参数重渲复用同一中间产物",
+    "PASS 切换倒放后光流缓存失效并生成正向新产物",
+    "PASS 无 pageerror",
+    "PASS 无非预期控制台错误"
+  ],
+  "failed": [],
+  "shots": [
+    "01-forward-before-render.png",
+    "02-reverse-on-stale.png",
+    "03-reverse-endpoint-last-frame.png",
+    "04-old-draft-default-forward.png",
+    "05-flow-reverse-rendered.png",
+    "06-flow-forward-rendered.png"
+  ],
+  "page_errors": [],
+  "console_errors": [],
+  "renders": [
+    {
+      "name": "forward[2,6)",
+      "indices": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "grays": [
+        64.0,
+        86.0,
+        108.0,
+        130.0
+      ]
+    },
+    {
+      "name": "reverse[2,6)",
+      "indices": [
+        5,
+        4,
+        3,
+        2
+      ],
+      "grays": [
+        130.0,
+        108.0,
+        86.0,
+        64.0
+      ]
+    },
+    {
+      "name": "reverse[2,10)",
+      "indices": [
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2
+      ],
+      "grays": [
+        218.0,
+        196.0,
+        173.0,
+        153.0,
+        130.0,
+        108.0,
+        86.0,
+        64.0
+      ]
+    },
+    {
+      "name": "reverse-stretch[2,6)@0.5",
+      "indices": [
+        5,
+        5,
+        4,
+        4,
+        3,
+        3,
+        2,
+        2
+      ],
+      "grays": [
+        130.0,
+        130.0,
+        108.0,
+        108.0,
+        86.0,
+        86.0,
+        64.0,
+        64.0
+      ]
+    }
+  ],
+  "flow": {
+    "engine_forward": {
+      "indices": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "grays": [
+        64,
+        86,
+        108,
+        130
+      ]
+    },
+    "engine_reverse": {
+      "indices": [
+        5,
+        4,
+        3,
+        2
+      ],
+      "grays": [
+        130,
+        108,
+        86,
+        64
+      ]
+    },
+    "ui_reverse_gen": {
+      "id": "m_mxubn2sn_3",
+      "name": "gray_frames_10fps05-光流2-6-倒放.mp4光流中间产物\n4 帧 · 0.13 秒 · 854×480\n已就绪 可接到链上\n＋ 接到链尾\n删除"
+    },
+    "ui_forward_gen": {
+      "id": "m_mxubn49o_4",
+      "name": "gray_frames_10fps05-光流2-6.mp4光流中间产物\n4 帧 · 0.13 秒 · 854×480\n已就绪 可接到链上\n＋ 接到链尾\n删除"
+    }
+  },
+  "ok": true
+}

@@ -1,0 +1,42 @@
+{
+  "ifnet_static.onnx|512x320|real|cuda|torch-cuda": {
+    "max_abs_diff_px": 0.024347782135009766,
+    "mean_abs_diff_px": 0.0001002956778393127,
+    "ref_abs_max_px": 2.7923882007598877,
+    "ref_abs_mean_px": 0.16649480164051056,
+    "shape": [
+      320,
+      512
+    ]
+  },
+  "ifnet_static.onnx|512x320|real|cpu|torch-cuda": {
+    "max_abs_diff_px": 0.013398826122283936,
+    "mean_abs_diff_px": 9.83005011221394e-05,
+    "ref_abs_max_px": 2.7921395301818848,
+    "ref_abs_mean_px": 0.16649338603019714,
+    "shape": [
+      320,
+      512
+    ]
+  },
+  "ifnet_static.onnx|512x320|random|cuda|torch-cuda": {
+    "max_abs_diff_px": 1.8078067302703857,
+    "mean_abs_diff_px": 0.013884727843105793,
+    "ref_abs_max_px": 14.521103858947754,
+    "ref_abs_mean_px": 7.135953426361084,
+    "shape": [
+      320,
+      512
+    ]
+  },
+  "ifnet_static.onnx|512x320|random|cpu|torch-cuda": {
+    "max_abs_diff_px": 2.0940656661987305,
+    "mean_abs_diff_px": 0.04028644412755966,
+    "ref_abs_max_px": 14.520858764648438,
+    "ref_abs_mean_px": 7.136044979095459,
+    "shape": [
+      320,
+      512
+    ]
+  }
+}

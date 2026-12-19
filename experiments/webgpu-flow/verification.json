@@ -1,0 +1,30 @@
+{
+  "real_480x270": {
+    "max_abs_diff_px": 6.651878356933594e-05,
+    "mean_abs_diff_px": 4.961525519320276e-07,
+    "browser_max_abs_diff_px": 6.651878356933594e-05,
+    "browser_mean_abs_diff_px": 4.962015557872673e-07,
+    "match": true
+  },
+  "random_480x270": {
+    "max_abs_diff_px": 0.02682781219482422,
+    "mean_abs_diff_px": 0.00020658828725572675,
+    "browser_max_abs_diff_px": 0.02682781219482422,
+    "browser_mean_abs_diff_px": 0.0002065877444998298,
+    "match": true
+  },
+  "real_1280x720": {
+    "max_abs_diff_px": 0.00014901161193847656,
+    "mean_abs_diff_px": 1.8591421167002409e-06,
+    "browser_max_abs_diff_px": 0.00014913082122802734,
+    "browser_mean_abs_diff_px": 1.8593383686275426e-06,
+    "match": true
+  },
+  "random_1280x720": {
+    "max_abs_diff_px": 0.1774311065673828,
+    "mean_abs_diff_px": 0.0006195733440108597,
+    "browser_max_abs_diff_px": 0.1774311065673828,
+    "browser_mean_abs_diff_px": 0.0006195734893628923,
+    "match": true
+  }
+}

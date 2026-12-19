@@ -1,0 +1,13 @@
+{
+  "clips": 30,
+  "video_elements": 30,
+  "drag_30_events_s": 0.48,
+  "drag_longtasks": 0,
+  "drag_longtask_max_ms": 0,
+  "drag_longtask_sum_ms": 0,
+  "export_s": 1.57,
+  "export_progress_dom_mutations": 45,
+  "export_longtasks": 6,
+  "export_longtask_max_ms": 229,
+  "export_longtask_sum_ms": 588
+}

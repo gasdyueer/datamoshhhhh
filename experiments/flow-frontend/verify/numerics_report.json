@@ -1,0 +1,197 @@
+{
+  "cases": [
+    {
+      "params": {
+        "w": 480,
+        "h": 270,
+        "in_frame": 10,
+        "out_frame": 15,
+        "window": 2,
+        "warp_scale": 0.65,
+        "anchor": 1.0
+      },
+      "python_frames": 5,
+      "frontend_frames": 5,
+      "frontend_health": {
+        "ok": true,
+        "gpu": true,
+        "device": "nvidia · lovelace",
+        "error": null,
+        "detail": null,
+        "modelState": "idle",
+        "modelProgress": 0,
+        "modelError": null,
+        "checked": true
+      },
+      "frontend_elapsed_ms": 2983.4,
+      "frontend_mp4_bytes": 46287,
+      "python_seconds": 5.84,
+      "per_frame": [
+        {
+          "max": 172.0,
+          "mean": 7.698338508605957,
+          "psnr": 25.04256162971515
+        },
+        {
+          "max": 178.0,
+          "mean": 7.826975345611572,
+          "psnr": 24.785458683415854
+        },
+        {
+          "max": 173.0,
+          "mean": 7.715013027191162,
+          "psnr": 25.003344530174605
+        },
+        {
+          "max": 173.0,
+          "mean": 7.7157816886901855,
+          "psnr": 25.002629559190744
+        },
+        {
+          "max": 178.0,
+          "mean": 7.828428268432617,
+          "psnr": 24.78305205774065
+        }
+      ],
+      "max": 178.0,
+      "mean": 7.756907367706299,
+      "min_psnr": 24.78305205774065,
+      "python_on_browser_frames": {
+        "per_frame": [
+          {
+            "max": 1.0,
+            "mean": 0.0004681069985963404,
+            "psnr": 81.42735226621369
+          },
+          {
+            "max": 1.0,
+            "mean": 0.000275205762591213,
+            "psnr": 83.73422837425936
+          },
+          {
+            "max": 1.0,
+            "mean": 0.0005195473204366863,
+            "psnr": 80.9745525157604
+          },
+          {
+            "max": 1.0,
+            "mean": 0.0005812757299281657,
+            "psnr": 80.4869817068
+          },
+          {
+            "max": 1.0,
+            "mean": 0.00025720163830555975,
+            "psnr": 84.02806630267365
+          }
+        ],
+        "max": 1.0,
+        "mean": 0.000420267489971593,
+        "min_psnr": 80.4869817068
+      },
+      "notes": "per_frame compares Python flow_dmosh (ffmpeg-decoded frames) vs frontend (browser WebCodecs-decoded/scaled frames); python_on_browser_frames isolates inference+warp+compose using identical input frames.",
+      "frontend_mp4": "experiments\\flow-frontend\\verify\\frontend_480x270.mp4",
+      "frontend_mp4_vs_raw": {
+        "decoded_frames": 5,
+        "per_frame": [
+          {
+            "max": 43.0,
+            "mean": 1.4133332967758179,
+            "psnr": 41.40002999397065
+          },
+          {
+            "max": 30.0,
+            "mean": 1.4335287809371948,
+            "psnr": 41.397592987202444
+          },
+          {
+            "max": 30.0,
+            "mean": 1.4204294681549072,
+            "psnr": 41.441207245144305
+          },
+          {
+            "max": 30.0,
+            "mean": 1.42070472240448,
+            "psnr": 41.43972562422284
+          },
+          {
+            "max": 30.0,
+            "mean": 1.4358307123184204,
+            "psnr": 41.381226465443895
+          }
+        ],
+        "min_psnr": 41.381226465443895,
+        "mean": 1.424765396118164
+      }
+    },
+    {
+      "params": {
+        "w": 1280,
+        "h": 720,
+        "in_frame": 10,
+        "out_frame": 13,
+        "window": 2,
+        "warp_scale": 0.65,
+        "anchor": 1.0
+      },
+      "python_frames": 3,
+      "frontend_frames": 3,
+      "frontend_health": {
+        "ok": true,
+        "gpu": true,
+        "device": "nvidia · lovelace",
+        "error": null,
+        "detail": null,
+        "modelState": "idle",
+        "modelProgress": 0,
+        "modelError": null,
+        "checked": true
+      },
+      "frontend_elapsed_ms": 3293.7,
+      "frontend_mp4_bytes": 191558,
+      "python_seconds": 1.3,
+      "per_frame": [
+        {
+          "max": 199.0,
+          "mean": 8.425820350646973,
+          "psnr": 23.89458397173733
+        },
+        {
+          "max": 202.0,
+          "mean": 8.580517768859863,
+          "psnr": 23.70206798289901
+        },
+        {
+          "max": 200.0,
+          "mean": 8.429956436157227,
+          "psnr": 23.88683050126715
+        }
+      ],
+      "max": 202.0,
+      "mean": 8.478764851888021,
+      "min_psnr": 23.70206798289901,
+      "frontend_mp4": "experiments\\flow-frontend\\verify\\frontend_1280x720.mp4",
+      "frontend_mp4_vs_raw": {
+        "decoded_frames": 3,
+        "per_frame": [
+          {
+            "max": 34.0,
+            "mean": 1.0977485179901123,
+            "psnr": 43.68891563023172
+          },
+          {
+            "max": 33.0,
+            "mean": 1.1325082778930664,
+            "psnr": 43.59748252620699
+          },
+          {
+            "max": 32.0,
+            "mean": 1.1117010116577148,
+            "psnr": 43.720216926739
+          }
+        ],
+        "min_psnr": 43.59748252620699,
+        "mean": 1.1139859358469646
+      }
+    }
+  ]
+}

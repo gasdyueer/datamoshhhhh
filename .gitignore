@@ -40,3 +40,24 @@ docs/
 
 # 写给自己看的本地笔记，不发布
 本地版说明.md
+
+# 桌面壳构建产物
+desktop/.nsh/out/
+desktop/target/
+desktop/ext/datamoshhhhh-native/target/
+
+# experiments 只保留文档、脚本与报告；截图/视频/测试数据/模型副本等大文件留在本地
+experiments/**/*.png
+experiments/**/*.jpg
+experiments/**/*.jpeg
+experiments/**/*.webp
+experiments/**/*.mp4
+experiments/**/*.webm
+experiments/**/*.f32
+experiments/**/*.u8
+experiments/**/*.onnx
+experiments/**/node_modules/
+
+# 临时/缓存
+*.tsbuildinfo
+.vite/
