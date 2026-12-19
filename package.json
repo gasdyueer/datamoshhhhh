@@ -16,6 +16,7 @@
     "@ffmpeg/util": "^0.12.2",
     "mediabunny": "^1.66.5",
     "mp4box": "^2.5.0",
+    "onnxruntime-web": "1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",

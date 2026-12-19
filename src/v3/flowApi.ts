@@ -15,33 +15,82 @@ export type FlowHealth = {
   device?: string;
   rife?: string;
   error?: string;
+  detail?: string;
 };
 
-export const checkFlowHealth = async (): Promise<FlowHealth> => {
+export class FlowRequestError extends Error {
+  detail: string;
+  constructor(message: string, detail = "") {
+    super(message);
+    this.name = "FlowRequestError";
+    this.detail = detail;
+  }
+}
+
+export const isAbortError = (e: unknown) =>
+  (e instanceof DOMException && e.name === "AbortError") ||
+  (e instanceof Error && e.name === "AbortError");
+
+export const checkFlowHealth = async (
+  signal?: AbortSignal,
+): Promise<FlowHealth> => {
   try {
-    const res = await fetch(`${BASE}/health`);
+    const res = await fetch(`${BASE}/health`, { signal });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
-      return { ok: false, error: j.error ?? `HTTP ${res.status}` };
+      const raw = (j as { error?: string }).error ?? `HTTP ${res.status}`;
+      return {
+        ok: false,
+        error:
+          res.status >= 500
+            ? "光流后端未启动或无法连接"
+            : "光流后端返回异常",
+        detail: raw,
+      };
     }
     return (await res.json()) as FlowHealth;
   } catch (e) {
-    return { ok: false, error: `${e}` };
+    if (isAbortError(e)) {
+      return { ok: false, error: "检测已取消", detail: "aborted" };
+    }
+    return {
+      ok: false,
+      error: "光流后端未启动或无法连接",
+      detail: e instanceof Error ? e.message : String(e),
+    };
   }
 };
 
 /** 把浏览器里的文件交给后端（后端只能按路径读盘）。 */
-export const uploadForFlow = async (file: File): Promise<string> => {
-  const res = await fetch(`${BASE}/upload`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "X-Filename": encodeURIComponent(file.name),
-    },
-    body: file,
-  });
+export const uploadForFlow = async (
+  file: File,
+  signal?: AbortSignal,
+): Promise<string> => {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/upload`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+      signal,
+    });
+  } catch (e) {
+    if (isAbortError(e)) throw e;
+    throw new FlowRequestError(
+      "上传素材到光流后端失败，请确认本机后端已启动。",
+      e instanceof Error ? e.message : String(e),
+    );
+  }
   if (!res.ok) {
-    throw new Error(`上传失败：HTTP ${res.status}`);
+    throw new FlowRequestError(
+      res.status === 502 || res.status === 503
+        ? "光流后端未启动或无法连接。"
+        : "上传素材到光流后端失败。",
+      `HTTP ${res.status}`,
+    );
   }
   const { path } = (await res.json()) as { path: string };
   return path;
@@ -60,15 +109,34 @@ export type FlowRequest = {
 };
 
 /** 跑一次光流 datamosh，返回 mp4 的 Blob。 */
-export const runFlowDatamosh = async (req: FlowRequest): Promise<Blob> => {
-  const res = await fetch(`${BASE}/datamosh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...req, mode: "compose", fill: 1.0 }),
-  });
+export const runFlowDatamosh = async (
+  req: FlowRequest,
+  signal?: AbortSignal,
+): Promise<Blob> => {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/datamosh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...req, mode: "compose", fill: 1.0 }),
+      signal,
+    });
+  } catch (e) {
+    if (isAbortError(e)) throw e;
+    throw new FlowRequestError(
+      "连接光流后端失败，请确认本机后端已启动。",
+      e instanceof Error ? e.message : String(e),
+    );
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`光流渲染失败：HTTP ${res.status} ${text.slice(0, 200)}`);
+    let friendly = "光流计算失败。";
+    if (res.status === 502 || res.status === 503) {
+      friendly = "光流后端未启动或无法连接。";
+    } else if (res.status === 500) {
+      friendly = "光流计算失败，可能是帧范围超出素材长度或时窗过大。";
+    }
+    throw new FlowRequestError(friendly, `HTTP ${res.status} ${text.slice(0, 200)}`);
   }
   return await res.blob();
 };

@@ -16,144 +16,252 @@ import {
   Output,
   QUALITY_VERY_HIGH,
   UrlSource,
-  VIDEO_CODECS,
   VideoCodec,
   VideoSampleSink,
 } from "mediabunny";
-import { useEffect, useRef, useState, VideoHTMLAttributes } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { x } from "../scratch/lib";
-import { checkFlowHealth, FlowHealth, runFlowDatamosh, uploadForFlow } from "./flowApi";
-import { NumberInput } from "./NumberInput";
+import { ClipNodeCard, type ParamKey } from "./ClipNodeCard";
+import {
+  checkFlowHealth,
+  FlowHealth,
+  FlowRequestError,
+  getFlowHealth,
+  isAbortError,
+  runFlowDatamoshLocal,
+} from "./flow/engine";
+import { clearDraftStorage, readDraft, writeDraftAtomic } from "./draftStorage";
+import { Inspector } from "./Inspector";
+import {
+  clamp,
+  DEFAULT_PROJECT_NAME,
+  defaultClip,
+  errorMessageOf,
+  even,
+  flowSignature,
+  formatSeconds,
+  moshers,
+  newId,
+  normalizeClip,
+  normalizeClipsForSources,
+  sanitizeDetail,
+  type ClipNode,
+  type Effect,
+  type OutputNode,
+  type OutputResult,
+  type SelectedId,
+  type SourceNode,
+  timelineSignature,
+} from "./model";
+import { OutputNode as OutputNodeView } from "./OutputNode";
+import {
+  isProjectFileName,
+  openProjectWithPicker,
+  readAndParseProjectFile,
+  saveProjectWithFileSystem,
+  type FsFileHandle,
+} from "./projectIo";
+import {
+  projectErrorText,
+  projectSignature,
+  type ProjectSerializeInput,
+  type ProjectSource,
+  type ProjectState,
+} from "./projectFile";
+import { SourceShelf } from "./SourceShelf";
 
-/*
-TODO
-Sounds
-Handle file drop all over
-*/
+const PINK_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4z/D/PwAG/gL+kr3ExQAAABBkZUJHRDI1N0RGRDMwMTRDOTQyNjg5W1gAAAAASUVORK5CYII=";
 
-type Media = {
-  name: string;
-  file: File;
-  url: string;
-  poster: string;
-  pkts: EncodedPacket[];
-  isConverting: boolean;
-  conversionProgress: number;
-  conversionError: string;
-  /** 导入阶段的中文提示，例如「排队中」「读取封面…」「提取帧数据…」 */
-  stage: string;
-  /** 是否已经轮到它开始处理（用于区分「排队中」和「真的在转码」） */
-  started: boolean;
-  /** 当前稿（已转成目标分辨率）的尺寸 */
-  width: number;
-  height: number;
-  /** 源视频的显示尺寸（旋转已摆正），用来算等比例缩放 */
-  nativeWidth: number;
-  nativeHeight: number;
+const VIDEO_EXT = /\.(mp4|m4v|mov|webm|mkv|avi|ts|mts|m2ts|flv|wmv|3gp|ogv)$/i;
+const isVideoFile = (file: File) =>
+  file.type.startsWith("video/") || VIDEO_EXT.test(file.name);
+
+type DragOverKind = "video" | "project" | "mixed" | "any";
+
+// WebView2 / Chrome / Firefox 对拖拽文件的 dataTransfer 表现略有差异：
+// 有的只在 types 里放 "Files"，有的 items 里有 kind=file 但 types 为空，
+// 统一做兼容判断，避免 dragover 没 preventDefault 导致浏览器直接打开文件。
+const dataTransferTypes = (dt: DataTransfer | null): string[] => {
+  if (!dt) return [];
+  try {
+    return Array.from(dt.types ?? []);
+  } catch {
+    return [];
+  }
 };
 
-type Clip = {
-  id: number;
-  name: string;
-  effect: "copy" | "glide" | "stretch" | "flow";
-  from: number;
-  to: number;
-  rate: number;
-  duration: number;
-  warning: string;
-  previewFrame: number;
-  repeat: number;
-  keepKeys: boolean;
-  /** flow 效果：光流推移倍率 */
-  flowScale?: number;
-  /** flow 效果：扣掉镜头整体位移的强度（0..1，手持素材建议 1） */
-  flowAnchor?: number;
-  /** flow 效果：时窗深度（帧），越大内容被撕得越碎 */
-  flowWindow?: number;
-  /** flow 效果：后端算好后登记成的素材名，用于二次渲染时复用 */
-  generatedName?: string;
+const dataTransferHasFiles = (dt: DataTransfer | null): boolean => {
+  if (!dt) return false;
+  try {
+    if (dt.files && dt.files.length > 0) return true;
+  } catch {
+    /* ignore */
+  }
+  const types = dataTransferTypes(dt).map((t) => t.toLowerCase());
+  if (
+    types.includes("files") ||
+    types.includes("application/x-moz-file")
+  ) {
+    return true;
+  }
+  const items = dt.items;
+  if (items) {
+    for (let i = 0; i < items.length; i++) {
+      try {
+        if (items[i]?.kind === "file") return true;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  return false;
 };
 
-/** 每个效果在界面上的说明：原理一句话 + 每个参数的含义 + 怎么调 */
-const EFFECT_DOCS: Record<
-  Clip["effect"],
-  { summary: string; params: [string, string][]; tip: string }
-> = {
-  copy: {
-    summary:
-      "把选中的一段帧按原顺序搬进时间线，压缩数据原样复用。画质不掉、速度最快，也是唯一不产生形变的效果。",
-    params: [
-      ["从第 / 到第", "取 [从, 到) 这一段：到帧本身不包含在内。"],
-    ],
-    tip: "想给特效前后垫一段正常画面、或把几段素材拼起来时用它。开头没落在关键帧上会自动补最近的一个，代价是多出几帧。",
-  },
-  glide: {
-    summary:
-      "把同一帧反复输出，画面定住不动；但后续的运动包还在继续往上叠，冻结的画面会被一点点撑开、抹花 —— 最经典的 datamosh 味。",
-    params: [
-      ["第 N 帧", "冻结哪一帧，整段都从这一帧展开。"],
-      ["重复 N 次", "冻结多少帧的时长。次数越多，后面被撕开的幅度越大。"],
-    ],
-    tip: "帧号挑「运动刚开始、画面还比较干净」的那一帧最明显。重复次数先给 30～60，太多会糊成一团色块。",
-  },
-  stretch: {
-    summary:
-      "靠抽帧、复帧改变播放速度，时间轴被拉长或压缩，画面出现拖影和跳帧。手法粗暴，但节奏感强。",
-    params: [
-      ["从第 / 到第", "参与变速的帧范围。"],
-      [
-        "变速倍率",
-        "小于 1 放慢（每帧重复出现，0.5 = 每帧演两次）；大于 1 加速（中间帧被跳过）；等于 1 是原速。",
-      ],
-    ],
-    tip: "0.3～0.6 慢放最容易出拖影；想要「卡带快进」的感觉就往 1.5～3 调。此效果会连带改变片段时长。",
-  },
-  flow: {
-    summary:
-      "在真实像素上算稠密光流，把起始帧顺着后续帧的运动往外推，空出来的地方由后面的画面补上。没有宏块伪影，是论文里那种「画面被撕开又自动愈合」的效果。需要先启动光流后端。",
-    params: [
-      ["从第 / 到第", "参与光流计算的帧范围。"],
-      ["推移倍率", "放大光流的位移量。0.4～1.0 比较自然，越大撕得越开。"],
-      [
-        "锁定镜头",
-        "扣掉整段镜头的刚性位移（手持抖动）。手持素材给 1，固定机位给 0。",
-      ],
-      ["时窗", "往后看多少帧来估计运动。1～2 稳定，3 以上内容会被撕得很碎。"],
-    ],
-    tip: "手持、走动素材效果最好：先把锁定镜头设为 1 扣掉抖动，再调推移倍率。改参数会重算，比较费时间，调好了一次渲染就行。",
-  },
+const filesFromDataTransfer = (dt: DataTransfer | null): File[] => {
+  if (!dt) return [];
+  let files: File[] = [];
+  try {
+    files = dt.files ? Array.from(dt.files) : [];
+  } catch {
+    files = [];
+  }
+  if (files.length > 0) return files;
+  const out: File[] = [];
+  const items = dt.items;
+  if (items) {
+    for (let i = 0; i < items.length; i++) {
+      try {
+        const item = items[i];
+        if (item?.kind === "file") {
+          const file = item.getAsFile();
+          if (file) out.push(file);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  return out;
 };
 
-const moshers = {
-  copy: (from: number, to: number) =>
-    Array(to - from)
-      .fill(null)
-      .map((_, i) => from + i),
-  glide: (at: number, duration: number) =>
-    Array(duration)
-      .fill(null)
-      .map(() => at),
-  stretch: (from: number, to: number, rate: number) => {
-    const length = Math.floor((to - from) / rate);
-    return Array(length)
-      .fill(null)
-      .map((_, i) => Math.floor(from + i * rate));
-  },
+const dragKindOf = (dt: DataTransfer | null): DragOverKind => {
+  const types = dataTransferTypes(dt).map((t) => t.toLowerCase());
+  let hasVideo = types.some((t) => t.startsWith("video/"));
+  let hasProject =
+    types.includes("application/json") || types.includes("text/json");
+  const items = dt?.items;
+  if (items) {
+    for (let i = 0; i < items.length; i++) {
+      try {
+        const item = items[i];
+        if (!item || item.kind !== "file") continue;
+        const mime = (item.type || "").toLowerCase();
+        if (mime.startsWith("video/")) hasVideo = true;
+        if (mime === "application/json" || mime === "text/json")
+          hasProject = true;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  if (hasVideo && hasProject) return "mixed";
+  if (hasProject) return "project";
+  if (hasVideo) return "video";
+  return "any";
 };
 
-/**
- * 取视频第一帧当封面。
- *
- * 老实现用 getSample(0)，取不到就 `for await` 遍历整条轨道且从不 break、也从不
- * close 解出来的 VideoSample —— 遇到首帧时间戳不为 0 的视频（手机拍摄、剪辑导出
- * 很常见）会一路解码整部片子，帧缓冲被占满后解码器直接停住，表现为「导入卡在 0%」。
- * 这里改成只取最早的一帧，取完立刻 close，并把封面缩到 480px 以内省内存。
- */
-/**
- * 读一个视频的封面 + 原始显示尺寸（已按旋转元数据摆正）。
- * 原始尺寸用来算等比例缩放的预设：竖拍视频也能正确换算。
- */
+const dropHintOf = (kind: DragOverKind) => {
+  if (kind === "project") return "松开即可打开工程文件";
+  if (kind === "video") return "松开即可导入视频";
+  if (kind === "mixed") return "松开即可导入视频并打开工程文件";
+  return "松开即可导入视频 / 打开工程文件";
+};
+
+const keyframesAt = (pkts: EncodedPacket[]) =>
+  pkts
+    .map((pkt, i) => ({ pkt, i }))
+    .filter(({ pkt }) => pkt.type === "key")
+    .map(({ i }) => i);
+
+const makeEmptyOutput = (): OutputNode => ({
+  status: "idle",
+  progress: 0,
+  stage: "",
+  stageKind: "",
+  usedFlow: false,
+  cancelling: false,
+  result: null,
+  error: "",
+  errorDetail: "",
+  reencoding: false,
+  reencodeProgress: 0,
+  reencodeError: "",
+  reencodeErrorDetail: "",
+});
+
+const sourceFromProject = (source: ProjectSource): SourceNode => ({
+  id: source.id,
+  name: source.name,
+  originalName: source.originalName,
+  file: undefined,
+  url: "",
+  poster: PINK_PNG,
+  pkts: [],
+  keyframes: [],
+  isConverting: false,
+  conversionProgress: 0,
+  conversionError: "",
+  conversionErrorDetail: "",
+  stage: "",
+  started: false,
+  status: "unbound",
+  frames: source.frames,
+  width: source.width,
+  height: source.height,
+  nativeWidth: source.nativeWidth,
+  nativeHeight: source.nativeHeight,
+  fingerprint: {
+    size: source.fileSize,
+    lastModified: source.lastModified,
+    mime: source.mime,
+    fps: source.fps,
+    durationSeconds: source.durationSeconds,
+  },
+});
+
+const outputResultFromProject = (
+  state: ProjectState,
+  clipCount: number,
+): OutputResult | null => {
+  const lr = state.lastRender;
+  if (!lr) return null;
+  return {
+    version: lr.version,
+    seconds: lr.seconds,
+    frames: lr.frames,
+    width: lr.width || state.width,
+    height: lr.height || state.height,
+    clipCount: lr.clipCount || clipCount,
+    signature: lr.signature,
+    url: "",
+    createdAt: lr.createdAt || Date.now(),
+    restoredNoFile: true,
+  };
+};
+
+const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string) =>
+  Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`${label}超时（${ms / 1000} 秒）`)),
+        ms,
+      ),
+    ),
+  ]);
+
 const readVideoInfo = async (
   file: File,
 ): Promise<{ poster: string | null; nativeWidth: number; nativeHeight: number }> => {
@@ -172,12 +280,9 @@ const readVideoInfo = async (
   ]);
 
   const sink = new VideoSampleSink(track);
-
-  // some videos don't start with a 0 timestamp
   const first = await track.getFirstTimestampOrNull();
   let sample = first === null ? null : await sink.getSample(first);
   if (!sample) {
-    // 兜底：只拿第一帧就走，绝不遍历全片
     for await (const s of sink.samples()) {
       sample = s;
       break;
@@ -205,134 +310,420 @@ const readVideoInfo = async (
   }
 };
 
-/** 给可能卡住的读取步骤加上限，避免一个坏文件把整个导入队列堵死 */
-const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string) =>
-  Promise.race([
-    promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`${label}超时（${ms / 1000} 秒）`)), ms),
-    ),
-  ]);
-
-// 1x1 粉色占位图，封面还没读出来时用
-const PINK_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4z/D/PwAG/gL+kr3ExQAAABBkZUJHRDI1N0RGRDMwMTRDOTQyNjg5W1gAAAAASUVORK5CYII=";
-
-const VIDEO_EXT = /\.(mp4|m4v|mov|webm|mkv|avi|ts|mts|m2ts|flv|wmv|3gp|ogv)$/i;
-const isVideoFile = (file: File) =>
-  file.type.startsWith("video/") || VIDEO_EXT.test(file.name);
-
-/** 所有片段共有的两个参数，单独放在最后，免得每个效果都重复一遍 */
-const COMMON_PARAMS: [string, string][] = [
-  ["整个片段重复", "把整段再播 N 次，等于连着复制 N 份到时间线。"],
-  [
-    "保留关键帧",
-    "不勾：片段里的关键帧被丢掉，解码器只能拿前一帧硬凑，撕裂感最强（datamosh 就靠这个）。勾上：关键帧保留，画面更稳、形变更轻。",
-  ],
-];
-
-/** 当前选中效果的文字说明：原理 → 每个参数的意思 → 怎么调 */
-const EffectDoc = ({ effect }: { effect: Clip["effect"] }) => {
-  const doc = EFFECT_DOCS[effect];
-  return (
-    <div className="effect-doc">
-      <p className="effect-doc-summary">{doc.summary}</p>
-      <dl className="effect-doc-params">
-        {[...doc.params, ...COMMON_PARAMS].map(([name, meaning]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{meaning}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="effect-doc-tip">怎么调：{doc.tip}</p>
-    </div>
-  );
+const friendlyConversionError = (e: unknown) => {
+  const raw = errorMessageOf(e);
+  if (/没有视频轨道/.test(raw)) return "这个文件里没有视频轨道，换一个视频试试。";
+  if (/unsupported|unrecognizable|format/i.test(raw))
+    return "无法识别这个视频文件：文件可能已损坏，或不是浏览器支持的格式。";
+  if (/无法解码/.test(raw))
+    return "无法解码这个视频：文件可能已损坏，或不是浏览器支持的格式。";
+  if (/超时/.test(raw)) return "读取视频超时，文件可能损坏或过大，请重试。";
+  if (/无法转换|baseline|avc1/.test(raw))
+    return "无法转换为浏览器可用的 H.264 编码，换一个视频或换一个浏览器再试。";
+  if (/帧数据/.test(raw)) return "没有从视频里读到可用的帧数据，换一个视频试试。";
+  return "转换失败：换一个视频或换一个浏览器再试。";
 };
 
-const TimedVideo = ({
-  time,
-  ...props
-}: VideoHTMLAttributes<HTMLVideoElement> & { time: number }) => {
-  const [elt, setElt] = useState(null as HTMLVideoElement | null);
-  if (elt && !isNaN(time)) elt.currentTime = time;
-  return <video {...props} ref={setElt} />;
+type DraftNotice =
+  | {
+      kind: "restored";
+      sourceCount: number;
+      clipCount: number;
+      migratedFrom?: number;
+      fromBackup?: boolean;
+      backupReason?: string;
+    }
+  | {
+      kind: "opened";
+      projectName: string;
+      sourceCount: number;
+      clipCount: number;
+      migratedFrom?: number;
+      fileName?: string;
+      warningCount?: number;
+    }
+  | { kind: "corrupt"; message?: string };
+
+type InitialState = {
+  projectName: string;
+  cleanSignature: string | null;
+  width: number;
+  height: number;
+  sources: SourceNode[];
+  clips: ClipNode[];
+  selectedId: SelectedId;
+  output: OutputNode;
+  notice: DraftNotice | null;
+  savedAtLabel: string;
 };
+
+const loadInitialState = (): InitialState => {
+  const base: InitialState = {
+    projectName: DEFAULT_PROJECT_NAME,
+    cleanSignature: null,
+    width: 1920,
+    height: 1080,
+    sources: [],
+    clips: [],
+    selectedId: null,
+    output: makeEmptyOutput(),
+    notice: null,
+    savedAtLabel: "",
+  };
+  const read = readDraft();
+  if (read.status === "empty") return base;
+  if (read.status === "corrupt") {
+    return {
+      ...base,
+      notice: { kind: "corrupt", message: read.error.message },
+    };
+  }
+
+  const state = read.state;
+  const sources = state.sources.map(sourceFromProject);
+  const clips: ClipNode[] = state.clips.map((c) => ({ ...c }));
+  const output = makeEmptyOutput();
+  const result = outputResultFromProject(state, clips.length);
+  output.result = result;
+  const hasRestoredContent =
+    sources.length > 0 || clips.length > 0 || result !== null;
+  const notice: DraftNotice | null = hasRestoredContent
+    ? {
+        kind: "restored",
+        sourceCount: sources.length,
+        clipCount: clips.length,
+        ...(read.migratedFrom !== undefined
+          ? { migratedFrom: read.migratedFrom }
+          : {}),
+        ...(read.status === "recovered-backup"
+          ? {
+              fromBackup: true,
+              backupReason: read.currentError.message,
+            }
+          : {}),
+      }
+    : null;
+
+  return {
+    projectName: state.name,
+    // 草稿不是工程文件；恢复出来的内容仍标记为“未保存到文件”
+    cleanSignature: null,
+    width: state.width,
+    height: state.height,
+    sources,
+    clips,
+    selectedId: state.selectedId,
+    output,
+    notice,
+    savedAtLabel: "",
+  };
+};
+
+type RenderRun = {
+  cancelled: boolean;
+  abort: AbortController;
+  activeGeneratedId?: string;
+};
+
+type ModalState = {
+  title: string;
+  body: string;
+  confirmText: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel?: () => void;
+};
+
+let toastSeq = 1;
 
 export const V3 = () => {
-  const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const initialRef = useRef<InitialState | null>(null);
+  if (!initialRef.current) initialRef.current = loadInitialState();
+  const init = initialRef.current;
+
+  const [projectName, setProjectName] = useState(init.projectName);
+  const [cleanSignature, setCleanSignature] = useState<string | null>(
+    init.cleanSignature,
+  );
+  const [projectBanner, setProjectBanner] = useState<{
+    kind: "info" | "error";
+    message: string;
+    code?: string;
+    path?: string;
+  } | null>(null);
+  const [width, setWidth] = useState(init.width);
+  const [height, setHeight] = useState(init.height);
+  const [sources, setSources] = useState<SourceNode[]>(init.sources);
+  const [clips, setClips] = useState<ClipNode[]>(init.clips);
+  const [selectedId, setSelectedId] = useState<SelectedId>(init.selectedId);
+  const [output, setOutput] = useState<OutputNode>(init.output);
+  const [flowHealth, setFlowHealth] = useState<FlowHealth | null>(null);
+  const [flowChecking, setFlowChecking] = useState(false);
+  const [flowOpen, setFlowOpen] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState(init.savedAtLabel);
+  const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(
+    init.notice,
+  );
   const [importNotice, setImportNotice] = useState("");
+  const [dragKind, setDragKind] = useState<DragOverKind | null>(null);
+  const [resizing, setResizing] = useState({
+    active: false,
+    done: 0,
+    total: 0,
+  });
+  const [reEncodeCodec, setReEncodeCodec] = useState<VideoCodec>("avc");
+  const [modal, setModal] = useState<ModalState | null>(null);
+  const [toasts, setToasts] = useState<Array<{ id: number; msg: string }>>([]);
 
-  const [width, setWidth] = useState(1920);
-  const [height, setHeight] = useState(1080);
-  // 等比例缩放的预设输入：固定宽 / 固定高
-  const [presetWidth, setPresetWidth] = useState(480);
-  const [presetHeight, setPresetHeight] = useState(720);
+  const sourcesRef = useRef(sources);
+  const clipsRef = useRef(clips);
+  const widthRef = useRef(width);
+  const heightRef = useRef(height);
+  const selectedIdRef = useRef(selectedId);
+  const outputRef = useRef(output);
+  const projectNameRef = useRef(projectName);
+  const cleanSignatureRef = useRef(cleanSignature);
+  sourcesRef.current = sources;
+  clipsRef.current = clips;
+  widthRef.current = width;
+  heightRef.current = height;
+  selectedIdRef.current = selectedId;
+  outputRef.current = output;
+  projectNameRef.current = projectName;
+  cleanSignatureRef.current = cleanSignature;
+  const targetSizeRef = useRef({ width, height });
+  targetSizeRef.current = { width, height };
 
-  const [medias, setMedias] = useState<Media[]>([]);
-  /**
-   * medias 的实时镜像。
-   *
-   * 转换/导入都是异步的，回调里拿到的 medias 可能是旧的渲染闭包；旧代码靠
-   * `medias.push()` 直接改数组来凑合，连续导入多个文件时仍会互相覆盖。
-   * 这里统一用 ref 作为唯一真相，React 状态只负责渲染。
-   */
-  const mediasRef = useRef<Media[]>([]);
-  /** 转换时用的目标分辨率（用户可能在转换过程中改设置） */
-  const targetSize = useRef({ width, height });
-  targetSize.current = { width, height };
-
-  const commitMedias = (next: Media[]) => {
-    mediasRef.current = next;
-    setMedias(next);
-  };
-  const updateMedia = (name: string, patch: Partial<Media>) =>
-    commitMedias(
-      mediasRef.current.map((m) => (m.name === name ? { ...m, ...patch } : m)),
-    );
-
-  /** 逐个文件处理，避免多个 WebCodecs 编码器抢 GPU 导致整页卡死 */
+  const mountedRef = useRef(true);
+  const flowCheckingRef = useRef(false);
+  const flowWrapRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const rebindInputRef = useRef<HTMLInputElement>(null);
+  const openProjectInputRef = useRef<HTMLInputElement>(null);
+  const fileHandleRef = useRef<FsFileHandle | null>(null);
+  const rebindTargetIdRef = useRef<string | null>(null);
+  const saveProjectRef = useRef<(saveAs: boolean) => void>(() => {});
+  const handleDroppedProjectRef = useRef<
+    (file: File, opts?: { onSettled?: (opened: boolean) => void }) => void
+  >(() => {});
+  const dragDepthRef = useRef(0);
   const importChain = useRef<Promise<unknown>>(Promise.resolve());
+  const pendingConversionCancels = useRef<Set<string>>(new Set());
+  const importFilesRef = useRef<(files: FileList | File[] | null) => void>(
+    () => {},
+  );
+  const blobUrlsRef = useRef<Set<string>>(new Set());
+  const decoderConfigRef = useRef<VideoDecoderConfig | null>(null);
+  const renderRunRef = useRef<RenderRun | null>(null);
+  const draftTimerRef = useRef<number | null>(null);
+  const resizingRef = useRef(resizing);
+  resizingRef.current = resizing;
+
+  const commitSources = (next: SourceNode[]) => {
+    sourcesRef.current = next;
+    setSources(next);
+  };
+  const updateSources = (fn: (prev: SourceNode[]) => SourceNode[]) => {
+    commitSources(fn(sourcesRef.current));
+  };
+  const patchSource = (
+    id: string,
+    patch: Partial<SourceNode> | ((s: SourceNode) => Partial<SourceNode>),
+  ) => {
+    updateSources((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? { ...s, ...(typeof patch === "function" ? patch(s) : patch) }
+          : s,
+      ),
+    );
+  };
+  const commitClips = (next: ClipNode[]) => {
+    clipsRef.current = next;
+    setClips(next);
+  };
+  const patchClip = (id: string, patch: Partial<ClipNode>) => {
+    commitClips(
+      clipsRef.current.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+    );
+  };
+  const commitSelected = (next: SelectedId) => {
+    selectedIdRef.current = next;
+    setSelectedId(next);
+  };
+  const updateOutput = (updater: (prev: OutputNode) => OutputNode) => {
+    const next = updater(outputRef.current);
+    outputRef.current = next;
+    setOutput(next);
+  };
+
+  const trackBlobUrl = (url: string) => {
+    if (url.startsWith("blob:")) blobUrlsRef.current.add(url);
+    return url;
+  };
+  const revokeBlobUrl = (url?: string) => {
+    if (!url || !url.startsWith("blob:")) return;
+    blobUrlsRef.current.delete(url);
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const toast = (msg: string) => {
+    const id = toastSeq++;
+    setToasts((prev) => [...prev, { id, msg }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 2600);
+  };
+
+  const formatNow = () =>
+    new Date().toLocaleTimeString("zh-CN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+  const buildProjectInput = (): ProjectSerializeInput => ({
+    name: projectNameRef.current,
+    width: widthRef.current,
+    height: heightRef.current,
+    sources: sourcesRef.current,
+    clips: clipsRef.current,
+    selectedId: selectedIdRef.current,
+    result: outputRef.current.result,
+  });
+
+  const writeDraftToStorage = () => {
+    // 失败素材没有可继续使用的帧数据，也不写入草稿，避免刷新后出现一堆无用的“待绑定”卡
+    const userSources = sourcesRef.current.filter(
+      (s) => !s.generated && s.status !== "error",
+    );
+    const result = outputRef.current.result;
+    if (
+      userSources.length === 0 &&
+      clipsRef.current.length === 0 &&
+      !result
+    ) {
+      clearDraftStorage();
+      return false;
+    }
+    const written = writeDraftAtomic(buildProjectInput());
+    if (!written.ok && mountedRef.current) {
+      setProjectBanner({
+        kind: "error",
+        message: `自动草稿保存失败：${written.error.message}`,
+        code: written.error.code,
+      });
+    }
+    return written.ok;
+  };
+
+  // ---------- 派生状态 ----------
+  const selectedClip =
+    selectedId && selectedId !== "output"
+      ? clips.find((c) => c.id === selectedId) ?? null
+      : null;
+  const selectedIndex = selectedClip
+    ? clips.findIndex((c) => c.id === selectedClip.id)
+    : -1;
+  const readySources = useMemo(
+    () => sources.filter((s) => s.status === "ready" && s.pkts.length > 0),
+    [sources],
+  );
+  const firstReady =
+    readySources.find((s) => !s.generated) ?? readySources[0] ?? null;
+  const userSources = sources.filter((s) => !s.generated);
+  const unboundSources = sources.filter((s) => s.status === "unbound");
+  const mismatchedSources = sources.filter(
+    (s) =>
+      s.status === "ready" &&
+      !s.generated &&
+      (s.width !== width || s.height !== height),
+  );
+  const flowOnline = flowHealth?.ok === true;
+  const flowReason = flowChecking
+    ? "正在检测 WebGPU…"
+    : flowOnline
+      ? ""
+      : flowHealth?.error || "当前浏览器不支持 WebGPU 光流引擎";
+  const flowClipCount = clips.filter((c) => c.effect === "flow").length;
+  const hasDraftContent =
+    userSources.some((s) => s.status !== "error") ||
+    clips.length > 0 ||
+    !!output.result;
+  const currentProjectInput = useMemo<ProjectSerializeInput>(
+    () => ({
+      name: projectName,
+      width,
+      height,
+      sources,
+      clips,
+      selectedId,
+      result: output.result,
+    }),
+    [projectName, width, height, sources, clips, selectedId, output.result],
+  );
+  const currentSignature = useMemo(
+    () => projectSignature(currentProjectInput),
+    [currentProjectInput],
+  );
+  const hasProjectContent =
+    hasDraftContent || projectName.trim() !== DEFAULT_PROJECT_NAME;
+  const isDirty =
+    cleanSignature !== null
+      ? currentSignature !== cleanSignature
+      : hasProjectContent;
+
+  let renderBlockReason = "";
+  if (clips.length === 0) {
+    renderBlockReason = "先添加至少一个片段";
+  } else if (resizing.active) {
+    renderBlockReason = "正在重新处理尺寸不一致的素材";
+  } else if (output.reencoding) {
+    renderBlockReason = "正在重新编码成片";
+  } else if (
+    clips.some((c) => !sources.some((s) => s.id === c.mediaId))
+  ) {
+    renderBlockReason = "有片段引用的素材已丢失，请重新选择素材";
+  } else {
+    const referenced = clips.map(
+      (c) => sources.find((s) => s.id === c.mediaId)!,
+    );
+    const unboundRefs = new Set(
+      referenced.filter((s) => s.status === "unbound").map((s) => s.id),
+    );
+    if (unboundRefs.size > 0) {
+      renderBlockReason = `有 ${unboundRefs.size} 个素材需要重新绑定文件`;
+    } else if (referenced.some((s) => s.status === "error")) {
+      renderBlockReason = "有片段引用的素材不可用，请重试或换素材";
+    } else if (
+      referenced.some(
+        (s) => s.status === "queued" || s.status === "converting",
+      )
+    ) {
+      renderBlockReason = "有素材还在处理中，请稍候";
+    } else if (mismatchedSources.length > 0) {
+      renderBlockReason = `先按 ${width}×${height} 重新处理 ${mismatchedSources.length} 个尺寸不一致的素材`;
+    } else if (flowClipCount > 0 && !flowOnline) {
+      renderBlockReason = flowChecking
+        ? "正在检测 WebGPU 光流引擎…"
+        : `光流引擎不可用（${flowReason}），或把光流片段改成其他效果`;
+    }
+  }
+  const canRender =
+    renderBlockReason === "" && output.status !== "rendering";
+
+  // ---------- 导入 / 转码 ----------
   const enqueue = (task: () => Promise<unknown>) => {
     const run = importChain.current.then(task);
-    // 队列本身吞掉异常，一个文件失败不会把后面排队的全堵死；
-    // 调用方仍可以 await 返回的 run 拿到自己的失败
     importChain.current = run.then(
       () => {},
       (e) => console.error(e),
     );
     return run;
   };
-  const [decoderConfig, setDecoderConfig] = useState<VideoDecoderConfig | null>(
-    null,
-  );
-  const [timeline, setTimeline] = useState<Clip[]>([]);
-  const [videoSrc, setVideoSrc] = useState("");
-  const [isRendering, setIsRendering] = useState(false);
-  const [renderProgress, setRenderProgress] = useState(0);
-  const pendingConversionCancels = useRef<Set<string>>(new Set());
-  const [renderError, setRenderError] = useState("");
-  const [nbSamples, setNbSamples] = useState(0);
-  const [reEncodeCodec, setReEncodeCodec] = useState<VideoCodec>("avc");
-  const [flowHealth, setFlowHealth] = useState<FlowHealth | null>(null);
-
-  // 光流后端是可选的：没启动也不该影响原来的包重排功能
-  useEffect(() => {
-    let alive = true;
-    checkFlowHealth().then((h) => {
-      if (alive) setFlowHealth(h);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const keyframesAt = (pkts: EncodedPacket[]) =>
-    pkts
-      .map((pkt, i) => ({ pkt, i }))
-      .filter(({ pkt }) => pkt.type === "key")
-      .map(({ i }) => i);
 
   const uniqueMediaName = (base: string) => {
     const dot = base.lastIndexOf(".");
@@ -340,221 +731,132 @@ export const V3 = () => {
     const ext = dot > 0 ? base.slice(dot) : "";
     let name = base;
     let suffix = 1;
-    // 重名时把序号插在扩展名前：a_1.mp4 而不是 a.mp4_1
-    while (mediasRef.current.some((m) => m.name === name)) {
+    while (sourcesRef.current.some((s) => s.name === name)) {
       name = `${stem}_${suffix}${ext}`;
       suffix++;
     }
     return name;
   };
 
-  const createMedia = (file: File, name: string): Media => ({
+  const createSource = (
+    file: File,
+    name: string,
+    id: string,
+    generated = false,
+  ): SourceNode => ({
+    id,
     name,
+    originalName: file.name,
     file,
-    url: URL.createObjectURL(file),
+    url: trackBlobUrl(URL.createObjectURL(file)),
     poster: PINK_PNG,
     pkts: [],
+    keyframes: [],
     isConverting: true,
     conversionProgress: 0,
     conversionError: "",
+    conversionErrorDetail: "",
     stage: "排队中…",
     started: false,
-    width: targetSize.current.width,
-    height: targetSize.current.height,
+    status: "queued",
+    frames: 0,
+    width: targetSizeRef.current.width,
+    height: targetSizeRef.current.height,
     nativeWidth: 0,
     nativeHeight: 0,
+    generated,
   });
 
-  /** 把一个或多个文件加进列表（可多选、可拖拽），真正的处理排队进行 */
-  const importFiles = (files: FileList | File[] | null | undefined) => {
-    const list = Array.from(files ?? []);
-    if (list.length === 0) return;
-
-    const videos = list.filter(isVideoFile);
-    const skipped = list.length - videos.length;
-    if (videos.length === 0) {
-      setImportNotice(`只支持视频文件，已忽略 ${list.length} 个不是视频的文件`);
-      return;
+  const convertSource = async (id: string): Promise<boolean> => {
+    const source = sourcesRef.current.find((s) => s.id === id);
+    if (!source) {
+      pendingConversionCancels.current.delete(id);
+      return false;
     }
-    setImportNotice(skipped > 0 ? `已忽略 ${skipped} 个不是视频的文件` : "");
-
-    for (const file of videos) {
-      const name = uniqueMediaName(file.name);
-      pendingConversionCancels.current.delete(name);
-      const media = createMedia(file, name);
-      commitMedias([...mediasRef.current, media]);
-      enqueue(() => prepareMedia(media));
-    }
-  };
-
-  // window 级拖拽回调是挂载时注册的，用 ref 保证拿到最新的导入函数
-  const importFilesRef = useRef(importFiles);
-  importFilesRef.current = importFiles;
-
-  useEffect(() => {
-    const hasFiles = (evt: DragEvent) =>
-      !!evt.dataTransfer?.types.includes("Files");
-
-    const onDragOver = (evt: DragEvent) => {
-      if (hasFiles(evt)) evt.preventDefault();
-    };
-    const onDragEnter = (evt: DragEvent) => {
-      if (hasFiles(evt)) setIsDragging(true);
-    };
-    const onDragLeave = (evt: DragEvent) => {
-      // Only hide once the drag truly leaves the window, not just between child elements (which would otherwise cause flickering).
-      if (evt.relatedTarget === null) setIsDragging(false);
-    };
-    const onDrop = (evt: DragEvent) => {
-      evt.preventDefault();
-      setIsDragging(false);
-      // 直接处理拖进来的文件，不再借隐藏 input 中转：
-      // 旧写法一改分辨率/一转码 input 就被禁用，拖进去的文件会被静默丢掉
-      const files = evt.dataTransfer?.files;
-      if (files && files.length > 0) importFilesRef.current(files);
-    };
-
-    window.addEventListener("dragover", onDragOver);
-    window.addEventListener("dragenter", onDragEnter);
-    window.addEventListener("dragleave", onDragLeave);
-    window.addEventListener("drop", onDrop);
-    return () => {
-      window.removeEventListener("dragover", onDragOver);
-      window.removeEventListener("dragenter", onDragEnter);
-      window.removeEventListener("dragleave", onDragLeave);
-      window.removeEventListener("drop", onDrop);
-    };
-  }, []);
-
-  /**
-   * 把后端产出的 mp4 注册成一个普通素材。
-   *
-   * 不能直接把后端的包塞进输出流：ffmpeg(x264) 和浏览器 WebCodecs 编出来的
-   * SPS/PPS 不同，而 mp4 一条轨道只能有一份 avcC，混流后解码器就按错的
-   * 参数集还原，结果是整段黑屏（或彩色条纹）。
-   *
-   * 所以让这段视频走和用户上传素材完全相同的路径 —— convert() 会把它
-   * 重新编码成 avc1.42c02a，和其余素材逐字节同源，后续拼接才安全。
-   * 同时这也让二次渲染直接复用，不必重算。
-   */
-  const addMediaFromBlob = async (blob: Blob, baseName: string) => {
-    const name = uniqueMediaName(baseName);
-    const file = new File([blob], name, { type: "video/mp4" });
-    const media = createMedia(file, name);
-    commitMedias([...mediasRef.current, media]);
-    await enqueue(() => prepareMedia(media));
-    if (media.conversionError) throw new Error(media.conversionError);
-    return name;
-  };
-
-  /**
-   * 一个素材的完整准备流程：读封面 → 转码 → 提取帧数据。
-   * 由 enqueue() 串行执行，任何一步卡住都只影响它自己，不会把整个页面拖死。
-   */
-  const prepareMedia = async (media: Media) => {
-    if (pendingConversionCancels.current.has(media.name)) {
-      pendingConversionCancels.current.delete(media.name);
-      updateMedia(media.name, { isConverting: false, stage: "" });
-      return;
-    }
-
-    updateMedia(media.name, {
-      isConverting: true,
-      stage: "读取封面…",
-      started: true,
-    });
-    try {
-      const info = await withTimeout(
-        readVideoInfo(media.file),
-        15000,
-        "读取视频信息",
-      );
-      updateMedia(media.name, {
-        poster: info.poster ?? media.poster,
-        nativeWidth: info.nativeWidth,
-        nativeHeight: info.nativeHeight,
-      });
-    } catch (e) {
-      // 封面/尺寸读取失败不影响导入和导出，等比例缩放会退回 16:9
-      console.warn("读取视频信息失败", e);
-    }
-
-    await convert(media);
-  };
-
-  const convert = async (media: Media) => {
-    const { width: targetWidth, height: targetHeight } = targetSize.current;
-
-    if (pendingConversionCancels.current.has(media.name)) {
-      pendingConversionCancels.current.delete(media.name);
-      updateMedia(media.name, {
+    if (pendingConversionCancels.current.has(id)) {
+      pendingConversionCancels.current.delete(id);
+      patchSource(id, {
         isConverting: false,
         conversionProgress: 0,
         stage: "",
+        status: source.pkts.length > 0 ? "ready" : "error",
+        conversionError: source.pkts.length > 0 ? "" : "已取消转换",
       });
-      return;
+      return false;
     }
-
-    updateMedia(media.name, {
+    if (!source.file) {
+      patchSource(id, {
+        status: "error",
+        isConverting: false,
+        stage: "",
+        conversionProgress: 0,
+        conversionError: "缺少原始视频文件，请重新选择文件。",
+        conversionErrorDetail: "",
+      });
+      return false;
+    }
+    const target = { ...targetSizeRef.current };
+    patchSource(id, {
+      status: "converting",
       isConverting: true,
       conversionProgress: 0,
       conversionError: "",
+      conversionErrorDetail: "",
       stage: "转换编码…",
     });
 
     const finishCancel = () => {
-      pendingConversionCancels.current.delete(media.name);
-      updateMedia(media.name, {
+      pendingConversionCancels.current.delete(id);
+      const cur = sourcesRef.current.find((s) => s.id === id);
+      if (!cur) return;
+      const keepReady = cur.pkts.length > 0;
+      patchSource(id, {
         isConverting: false,
         conversionProgress: 0,
         stage: "",
+        status: keepReady ? "ready" : "error",
+        conversionError: keepReady ? "" : "已取消转换",
       });
     };
 
+    let conversion: Conversion | null = null;
     try {
       const convInput = new Input({
         formats: ALL_FORMATS,
-        source: new BlobSource(media.file),
+        source: new BlobSource(source.file),
       });
       const convOutput = new Output({
         format: new Mp4OutputFormat(),
         target: new BufferTarget(),
       });
-      const conversion = await Conversion.init({
+      conversion = await Conversion.init({
         input: convInput,
         output: convOutput,
-        // 只处理主视频轨：原来连音轨一起解，长视频光这一项就白烧很多时间
         tracks: "primary",
         audio: { discard: true },
         video: {
-          width: targetWidth,
-          height: targetHeight,
+          width: target.width,
+          height: target.height,
           fit: "cover",
           forceTranscode: true,
           codec: "avc",
-          // Only works for a custom build of mediabunny, else is ignored and we hope for the best
-          // avc1 = h264
-          // 42 = baseline profile
-          // c0 = constrained baseline
-          // 2a = level 4.2 (max 522.240MBs, supports 60FPS HD)
           fullCodecString: "avc1.42c02a",
-        } as any,
+        } as never,
       });
       if (!conversion.isValid)
-        throw new Error("无法转换为 baseline H.264（avc1.42c02a）。");
+        throw new Error("无法转换为浏览器兼容的 H.264（avc1.42c02a）。");
 
       let lastProgress = -1;
       conversion.onProgress = async (progress: number) => {
-        if (pendingConversionCancels.current.has(media.name)) {
-          await conversion.cancel();
+        if (pendingConversionCancels.current.has(id)) {
+          await conversion?.cancel();
           return;
         }
-        // 进度事件很密集，只在变化 ≥1% 时更新状态，避免整页被重渲染拖住
         if (progress - lastProgress >= 0.01) {
           lastProgress = progress;
-          updateMedia(media.name, {
-            conversionProgress: Math.min(progress, 0.99),
-          });
+          if (sourcesRef.current.some((s) => s.id === id)) {
+            patchSource(id, { conversionProgress: Math.min(progress, 0.99) });
+          }
         }
       };
       try {
@@ -562,13 +864,20 @@ export const V3 = () => {
       } catch (e) {
         if (e instanceof ConversionCanceledError) {
           finishCancel();
-          return;
-        } else {
-          throw e;
+          return false;
         }
+        throw e;
       }
 
-      updateMedia(media.name, {
+      if (
+        pendingConversionCancels.current.has(id) ||
+        !sourcesRef.current.some((s) => s.id === id)
+      ) {
+        finishCancel();
+        return false;
+      }
+
+      patchSource(id, {
         stage: "提取帧数据…",
         conversionProgress: 0.99,
       });
@@ -578,277 +887,1149 @@ export const V3 = () => {
         source: new BufferSource(x(convOutput.target.buffer)),
       });
       const track = x(await moshInput.getPrimaryVideoTrack());
-      setDecoderConfig(x(await track.getDecoderConfig()));
+      decoderConfigRef.current = x(await track.getDecoderConfig());
       const sink = new EncodedPacketSink(track);
       const pkts: EncodedPacket[] = [];
       for await (const pkt of sink.packets()) {
-        if (pendingConversionCancels.current.has(media.name)) {
+        if (
+          pendingConversionCancels.current.has(id) ||
+          !sourcesRef.current.some((s) => s.id === id)
+        ) {
           finishCancel();
-          return;
+          return false;
         }
         pkts.push(pkt);
-        // 长视频有几万个包，定期让出主线程，页面才不会在导入时僵住
         if (pkts.length % 500 === 0) {
           await new Promise((r) => setTimeout(r, 0));
         }
       }
+      if (pkts.length === 0) throw new Error("没有从视频里读到可用的帧数据。");
 
-      updateMedia(media.name, {
+      patchSource(id, {
         conversionProgress: 1,
         isConverting: false,
         pkts,
-        width: targetWidth,
-        height: targetHeight,
+        keyframes: keyframesAt(pkts),
+        frames: pkts.length,
+        width: target.width,
+        height: target.height,
+        status: "ready",
         stage: "",
+        conversionError: "",
+        conversionErrorDetail: "",
       });
+      const normalized = normalizeClipsForSources(
+        clipsRef.current,
+        sourcesRef.current,
+      );
+      if (normalized !== clipsRef.current) commitClips(normalized);
+      return true;
     } catch (e) {
-      console.error(e);
-      pendingConversionCancels.current.delete(media.name);
-      updateMedia(media.name, {
-        isConverting: false,
-        conversionError: `${e} | 转换失败，换一个视频或换一个浏览器再试`,
-        conversionProgress: 0,
-        stage: "",
-      });
+      if (pendingConversionCancels.current.has(id)) {
+        finishCancel();
+        return false;
+      }
+      console.warn("素材转换失败", errorMessageOf(e));
+      if (sourcesRef.current.some((s) => s.id === id)) {
+        patchSource(id, {
+          isConverting: false,
+          conversionProgress: 0,
+          stage: "",
+          status: "error",
+          conversionError: friendlyConversionError(e),
+          conversionErrorDetail: errorMessageOf(e),
+        });
+      }
+      return false;
     }
   };
+
+  const prepareSource = async (id: string) => {
+    let source = sourcesRef.current.find((s) => s.id === id);
+    if (!source) {
+      pendingConversionCancels.current.delete(id);
+      return;
+    }
+    if (pendingConversionCancels.current.has(id)) {
+      pendingConversionCancels.current.delete(id);
+      const keepReady = source.pkts.length > 0;
+      patchSource(id, {
+        isConverting: false,
+        stage: "",
+        conversionProgress: 0,
+        status: keepReady ? "ready" : "error",
+        conversionError: keepReady ? "" : "已取消转换",
+      });
+      return;
+    }
+    patchSource(id, {
+      status: "converting",
+      isConverting: true,
+      started: true,
+      stage: "读取封面…",
+      conversionError: "",
+      conversionErrorDetail: "",
+    });
+
+    if (source.file) {
+      try {
+        const info = await withTimeout(
+          readVideoInfo(source.file),
+          15000,
+          "读取视频信息",
+        );
+        if (
+          pendingConversionCancels.current.has(id) ||
+          !sourcesRef.current.some((s) => s.id === id)
+        ) {
+          if (info.poster) revokeBlobUrl(info.poster);
+          pendingConversionCancels.current.delete(id);
+          return;
+        }
+        if (info.poster) {
+          trackBlobUrl(info.poster);
+          const oldPoster = sourcesRef.current.find((s) => s.id === id)?.poster;
+          if (oldPoster && oldPoster !== info.poster) {
+            revokeBlobUrl(oldPoster);
+          }
+        }
+        patchSource(id, {
+          poster: info.poster ?? PINK_PNG,
+          nativeWidth: info.nativeWidth,
+          nativeHeight: info.nativeHeight,
+        });
+      } catch (e) {
+        console.warn("读取视频信息失败", e);
+      }
+    }
+
+    if (
+      pendingConversionCancels.current.has(id) ||
+      !sourcesRef.current.some((s) => s.id === id)
+    ) {
+      pendingConversionCancels.current.delete(id);
+      return;
+    }
+    await convertSource(id);
+    source = sourcesRef.current.find((s) => s.id === id);
+  };
+
+  const importFiles = (files: FileList | File[] | null | undefined) => {
+    const list = Array.from(files ?? []);
+    if (list.length === 0) return;
+
+    const videos = list.filter(isVideoFile);
+    const skipped = list.length - videos.length;
+    if (videos.length === 0) {
+      const msg = `只支持视频文件，已忽略 ${list.length} 个不是视频的文件`;
+      setImportNotice(msg);
+      toast(msg);
+      return;
+    }
+    if (skipped > 0) {
+      setImportNotice(`已忽略 ${skipped} 个不是视频的文件`);
+      toast(`已导入 ${videos.length} 个视频，忽略 ${skipped} 个不是视频的文件`);
+    } else {
+      setImportNotice("");
+    }
+
+    for (const file of videos) {
+      const id = newId("m");
+      const name = uniqueMediaName(file.name);
+      pendingConversionCancels.current.delete(id);
+      const source = createSource(file, name, id);
+      commitSources([...sourcesRef.current, source]);
+      enqueue(() => prepareSource(id));
+    }
+  };
+  importFilesRef.current = importFiles;
 
   const onUpload = (
     evt: React.ChangeEvent<HTMLInputElement, HTMLInputElement>,
   ) => {
-    // 同步把 FileList 复制成数组，再清空 input，
-    // 这样转码期间还能继续选文件（选同一个文件也能再次触发 change）
     const files = evt.target.files;
     importFiles(files);
     evt.target.value = "";
   };
 
-  /**
-   * 把时间线上所有 flow 片段送去后端算好，登记成普通素材。
-   *
-   * 光流 datamosh 必须在真实像素上做（推移 + 洞穴填充），
-   * 没法像 copy/glide 那样只靠重排 MPEG 包实现。
-   * 算完的片段在这里转成一个普通素材（走 convert 统一编码），
-   * 之后 render 就能把它当普通片段处理，不必再区分两套码流。
-   */
-  const precomputeFlowClips = async (): Promise<Record<number, string>> => {
-    const out: Record<number, string> = {};
-    const flowClips = timeline.filter((c) => c.effect === "flow");
-    if (flowClips.length === 0) return out;
-
-    const health = await checkFlowHealth();
-    if (!health.ok) {
-      throw new Error(
-        `光流后端未启动（${health.error ?? "未知原因"}）。` +
-          `请先双击「启动光流后端.bat」。`,
-      );
+  const bindSourceFile = (id: string, file: File) => {
+    if (!isVideoFile(file)) {
+      setImportNotice("只支持视频文件，请重新选择视频文件。");
+      return false;
     }
+    const source = sourcesRef.current.find((s) => s.id === id);
+    if (!source) return false;
+    pendingConversionCancels.current.delete(id);
+    const url = trackBlobUrl(URL.createObjectURL(file));
+    revokeBlobUrl(source.url);
+    revokeBlobUrl(source.poster);
+    patchSource(id, {
+      file,
+      url,
+      originalName: file.name,
+      poster: PINK_PNG,
+      pkts: [],
+      keyframes: [],
+      isConverting: true,
+      conversionProgress: 0,
+      conversionError: "",
+      conversionErrorDetail: "",
+      stage: "排队中…",
+      started: false,
+      status: "queued",
+      width: targetSizeRef.current.width,
+      height: targetSizeRef.current.height,
+      nativeWidth: 0,
+      nativeHeight: 0,
+      fingerprint: {
+        size: file.size,
+        lastModified: file.lastModified,
+        mime: file.type,
+        fps: source.fingerprint?.fps ?? 30,
+        durationSeconds: source.fingerprint?.durationSeconds ?? 0,
+      },
+    });
+    commitClips(
+      clipsRef.current.map((c) =>
+        c.mediaId === id && c.flowCache ? { ...c, flowCache: undefined } : c,
+      ),
+    );
+    enqueue(() => prepareSource(id));
+    return true;
+  };
 
-    // 浏览器里的文件后端读不到，先转交给它
-    const paths: Record<string, string> = {};
-    for (const clip of flowClips) {
-      if (paths[clip.name]) continue;
-      const media = mediasRef.current.find((m) => m.name === clip.name);
-      if (!media) continue;
-      paths[clip.name] = await uploadForFlow(media.file);
-    }
-
-    const fps = 30;
-    let done = 0;
-    for (const clip of flowClips) {
-      // 已经算过且素材还在，直接用（改别的片段不必重算光流）
-      const cached = clip.generatedName
-        ? mediasRef.current.find((m) => m.name === clip.generatedName)
-        : undefined;
-      if (cached && cached.pkts.length > 0 && !cached.conversionError) {
-        out[clip.id] = cached.name;
-        done++;
-        continue;
+  const handleRebindFiles = (files: FileList | File[] | null | undefined) => {
+    const list = Array.from(files ?? []);
+    const targetId = rebindTargetIdRef.current;
+    rebindTargetIdRef.current = null;
+    if (list.length === 0) return;
+    if (targetId) {
+      if (bindSourceFile(targetId, list[0])) {
+        setImportNotice("");
+        toast(`已重新绑定「${list[0].name}」，正在处理…`);
       }
-
-      const media = mediasRef.current.find((m) => m.name === clip.name);
-      if (!media) continue;
-      const blob = await runFlowDatamosh({
-        source: paths[clip.name],
-        in_frame: clip.from,
-        out_frame: clip.to,
-        width: media.width,
-        height: media.height,
-        fps,
-        warp_scale: clip.flowScale ?? 0.65,
-        anchor: clip.flowAnchor ?? 1.0,
-        window: clip.flowWindow ?? 2,
-      });
-      const base = clip.name.replace(/\.[^.]+$/, "");
-      const generated = await addMediaFromBlob(
-        blob,
-        `${base}-光流${clip.from}-${clip.to}.mp4`,
-      );
-      clip.generatedName = generated;
-      out[clip.id] = generated;
-      done++;
-      setRenderProgress((done / flowClips.length) * 0.5);
+      return;
     }
-    return out;
+    const unbound = sourcesRef.current.filter((s) => s.status === "unbound");
+    const used = new Set<File>();
+    let bound = 0;
+    for (const s of unbound) {
+      const file = list.find(
+        (f) =>
+          !used.has(f) && (f.name === s.originalName || f.name === s.name),
+      );
+      if (file && bindSourceFile(s.id, file)) {
+        used.add(file);
+        bound++;
+      }
+    }
+    if (bound > 0) {
+      toast(`已重新绑定 ${bound} 个素材文件，正在处理…`);
+    }
+    if (bound < unbound.length) {
+      setImportNotice(
+        bound === 0
+          ? "没有找到与草稿素材同名的视频文件，请在素材卡上逐个选择。"
+          : `还有 ${unbound.length - bound} 个草稿素材没有找到同名文件，可在素材卡上逐个选择。`,
+      );
+    } else {
+      setImportNotice("");
+    }
+  };
+
+  const onRebindInput = (
+    evt: React.ChangeEvent<HTMLInputElement, HTMLInputElement>,
+  ) => {
+    handleRebindFiles(evt.target.files);
+    evt.target.value = "";
+  };
+
+  const requestRebind = (id: string) => {
+    rebindTargetIdRef.current = id;
+    rebindInputRef.current?.click();
+  };
+  const requestRebindGlobal = () => {
+    rebindTargetIdRef.current = null;
+    rebindInputRef.current?.click();
+  };
+
+  const retrySource = (id: string) => {
+    const source = sourcesRef.current.find((s) => s.id === id);
+    if (!source) return;
+    if (!source.file) {
+      requestRebind(id);
+      return;
+    }
+    pendingConversionCancels.current.delete(id);
+    enqueue(() => prepareSource(id));
+  };
+
+  const removeSourceSilently = (id: string) => {
+    const source = sourcesRef.current.find((s) => s.id === id);
+    if (!source) return;
+    if (source.status === "queued" || source.status === "converting") {
+      pendingConversionCancels.current.add(id);
+    }
+    commitSources(sourcesRef.current.filter((s) => s.id !== id));
+    revokeBlobUrl(source.url);
+    revokeBlobUrl(source.poster);
+  };
+
+  const cleanupOrphanGenerated = () => {
+    const referenced = new Set(
+      clipsRef.current
+        .map((c) => c.flowCache?.generatedId)
+        .filter(Boolean) as string[],
+    );
+    const orphans = sourcesRef.current.filter(
+      (s) =>
+        s.generated &&
+        !referenced.has(s.id) &&
+        s.status !== "queued" &&
+        s.status !== "converting",
+    );
+    if (orphans.length === 0) return;
+    const ids = new Set(orphans.map((s) => s.id));
+    for (const s of orphans) {
+      revokeBlobUrl(s.url);
+      revokeBlobUrl(s.poster);
+    }
+    commitSources(sourcesRef.current.filter((s) => !ids.has(s.id)));
+  };
+
+  const doDeleteSource = (id: string) => {
+    const source = sourcesRef.current.find((s) => s.id === id);
+    if (!source) return;
+    if (source.status === "queued" || source.status === "converting") {
+      pendingConversionCancels.current.add(id);
+    }
+    const beforeClips = clipsRef.current;
+    const removedIndex = beforeClips.findIndex((c) => c.mediaId === id);
+    const nextClips = beforeClips
+      .filter((c) => c.mediaId !== id)
+      .map((c) =>
+        c.flowCache?.generatedId === id ? { ...c, flowCache: undefined } : c,
+      );
+    commitClips(nextClips);
+    commitSources(sourcesRef.current.filter((s) => s.id !== id));
+    revokeBlobUrl(source.url);
+    revokeBlobUrl(source.poster);
+    if (
+      selectedIdRef.current &&
+      selectedIdRef.current !== "output" &&
+      !nextClips.some((c) => c.id === selectedIdRef.current)
+    ) {
+      const next =
+        nextClips[
+          Math.min(
+            removedIndex >= 0 ? removedIndex : 0,
+            nextClips.length - 1,
+          )
+        ];
+      commitSelected(next ? next.id : "output");
+    }
+    cleanupOrphanGenerated();
+    toast(`已删除素材「${source.name}」`);
+  };
+
+  const requestDeleteSource = (id: string) => {
+    const source = sourcesRef.current.find((s) => s.id === id);
+    if (!source) return;
+    const mediaRefs = clipsRef.current.filter((c) => c.mediaId === id);
+    const cacheRefs = clipsRef.current.filter(
+      (c) => c.flowCache?.generatedId === id,
+    );
+    const refCount = new Set([...mediaRefs, ...cacheRefs].map((c) => c.id))
+      .size;
+    if (refCount > 0) {
+      const body =
+        mediaRefs.length > 0
+          ? `它正被链上的 ${mediaRefs.length} 个片段使用。删除素材会同时移除这些片段；刷新草稿后无法自动撤回。`
+          : `它是 ${cacheRefs.length} 个光流片段的中间产物，删除后下次渲染会重新计算光流。`;
+      setModal({
+        title: `删除「${source.name}」？`,
+        body,
+        confirmText:
+          mediaRefs.length > 0
+            ? `删除素材和 ${mediaRefs.length} 个片段`
+            : "删除中间产物",
+        danger: true,
+        onConfirm: () => {
+          setModal(null);
+          doDeleteSource(id);
+        },
+      });
+    } else {
+      doDeleteSource(id);
+    }
+  };
+
+  // ---------- 片段操作 ----------
+  const addClipFromSource = (mediaId: string, index?: number) => {
+    const source = sourcesRef.current.find((s) => s.id === mediaId);
+    if (!source || source.status !== "ready" || source.pkts.length === 0) {
+      toast("这个素材还不可用，先等它就绪或换一个素材");
+      return;
+    }
+    const clip = defaultClip({
+      id: source.id,
+      frames: source.pkts.length || source.frames,
+    });
+    const at =
+      typeof index === "number"
+        ? clamp(index, 0, clipsRef.current.length)
+        : clipsRef.current.length;
+    const next = [...clipsRef.current];
+    next.splice(at, 0, clip);
+    commitClips(next);
+    commitSelected(clip.id);
+    toast(`已添加片段：${source.name}`);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-clip-id="${clip.id}"]`)
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+  };
+
+  const insertClipAt = (index: number) => {
+    if (!firstReady) {
+      toast("还没有可用素材，先在左侧添加视频");
+      return;
+    }
+    addClipFromSource(firstReady.id, index);
+  };
+
+  const insertClipAfterSelected = (mediaId: string) => {
+    const idx = selectedClip ? selectedIndex + 1 : clipsRef.current.length;
+    addClipFromSource(mediaId, idx);
+  };
+
+  const moveClip = (id: string, dir: -1 | 1) => {
+    const i = clipsRef.current.findIndex((c) => c.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= clipsRef.current.length) return;
+    const next = [...clipsRef.current];
+    const [c] = next.splice(i, 1);
+    next.splice(j, 0, c);
+    commitClips(next);
+  };
+
+  const duplicateClip = (id: string) => {
+    const i = clipsRef.current.findIndex((c) => c.id === id);
+    if (i < 0) return;
+    const copy: ClipNode = { ...clipsRef.current[i], id: newId("c") };
+    const next = [...clipsRef.current];
+    next.splice(i + 1, 0, copy);
+    commitClips(next);
+    commitSelected(copy.id);
+    toast("已复制片段");
+  };
+
+  const deleteClip = (id: string) => {
+    const i = clipsRef.current.findIndex((c) => c.id === id);
+    if (i < 0) return;
+    const next = clipsRef.current.filter((c) => c.id !== id);
+    commitClips(next);
+    if (selectedIdRef.current === id) {
+      const nextSel = next[Math.min(i, next.length - 1)];
+      commitSelected(nextSel ? nextSel.id : "output");
+    }
+    cleanupOrphanGenerated();
+    toast("已删除片段");
+  };
+
+  const setEffect = (id: string, effect: Effect) => {
+    const clip = clipsRef.current.find((c) => c.id === id);
+    if (!clip || clip.effect === effect) return;
+    const source = sourcesRef.current.find((s) => s.id === clip.mediaId);
+    const frames = Math.max(1, source?.frames || 1);
+    let from = clip.from;
+    let to = clip.to;
+    let duration = clip.duration;
+    if (effect === "glide") {
+      from = clamp(from, 0, Math.max(0, frames - 1));
+      duration = 45;
+    } else if (clip.effect === "glide") {
+      from = clamp(from, 0, Math.max(0, frames - 1));
+      to = clamp(
+        from + Math.max(45, Math.min(120, frames)),
+        from + 1,
+        frames,
+      );
+    } else {
+      from = clamp(from, 0, Math.max(0, frames - 1));
+      to = clamp(to, from + 1, frames);
+    }
+    const next = normalizeClip(
+      { ...clip, effect, from, to, duration },
+      frames,
+    );
+    patchClip(id, {
+      effect: next.effect,
+      from: next.from,
+      to: next.to,
+      duration: next.duration,
+    });
+  };
+
+  const updateClipParam = (id: string, field: ParamKey, value: number) => {
+    const clip = clipsRef.current.find((c) => c.id === id);
+    if (!clip) return;
+    const source = sourcesRef.current.find((s) => s.id === clip.mediaId);
+    const frames = Math.max(1, source?.frames || 1);
+    const patch: Partial<ClipNode> = {};
+    if (field === "from") {
+      const from = clamp(Math.round(value), 0, Math.max(0, frames - 1));
+      patch.from = from;
+      if (clip.effect !== "glide" && clip.to <= from) {
+        patch.to = Math.min(frames, from + 1);
+      }
+    } else if (field === "to") {
+      patch.to = clamp(Math.round(value), clip.from + 1, frames);
+    } else if (field === "rate") {
+      patch.rate = clamp(value, 0.1, 4);
+    } else if (field === "duration") {
+      patch.duration = clamp(Math.round(value), 1, 300);
+    } else if (field === "flowScale") {
+      patch.flowScale = clamp(value, 0, 2);
+    } else if (field === "flowAnchor") {
+      patch.flowAnchor = clamp(value, 0, 1);
+    } else if (field === "flowWindow") {
+      patch.flowWindow = clamp(Math.round(value), 1, 6);
+    } else if (field === "repeat") {
+      patch.repeat = clamp(Math.round(value), 1, 10);
+    }
+    patchClip(id, patch);
+  };
+
+  const toggleKeepKeys = (id: string, checked: boolean) => {
+    patchClip(id, { keepKeys: checked });
+  };
+
+  const toggleReverse = (id: string, checked: boolean) => {
+    const clip = clipsRef.current.find((c) => c.id === id);
+    if (!clip) return;
+    const source = sourcesRef.current.find((s) => s.id === clip.mediaId);
+    const frames = Math.max(1, source?.frames || 1);
+    // 倒放仍使用源素材半开区间 [from, to)，只反转输出顺序；
+    // 这里借 normalizeClip 保证 toggling 时区间仍然合法（不破坏合法区间，越界则 clamp）。
+    const next = normalizeClip({ ...clip, reverse: checked }, frames);
+    patchClip(id, {
+      reverse: next.reverse,
+      from: next.from,
+      to: next.to,
+    });
+    toast(checked ? "已开启倒放" : "已关闭倒放");
+  };
+
+  const changeClipMedia = (id: string, mediaId: string) => {
+    const clip = clipsRef.current.find((c) => c.id === id);
+    if (!clip) return;
+    const source = sourcesRef.current.find((s) => s.id === mediaId);
+    const frames = Math.max(1, source?.frames || 1);
+    const next = normalizeClip(
+      { ...clip, mediaId, flowCache: undefined },
+      frames,
+    );
+    patchClip(id, {
+      mediaId: next.mediaId,
+      from: next.from,
+      to: next.to,
+      flowCache: undefined,
+    });
+  };
+
+  const changeResolution = (w: number, h: number) => {
+    if (outputRef.current.status === "rendering" || resizingRef.current.active)
+      return;
+    if (outputRef.current.reencoding) return;
+    const nw = even(clamp(Math.round(w), 2, 8192));
+    const nh = even(clamp(Math.round(h), 2, 8192));
+    if (nw === widthRef.current && nh === heightRef.current) return;
+    widthRef.current = nw;
+    heightRef.current = nh;
+    targetSizeRef.current = { width: nw, height: nh };
+    setWidth(nw);
+    setHeight(nh);
+    // 分辨率变化后，旧的光流中间产物不再匹配缓存签名
+    if (clipsRef.current.some((c) => c.flowCache)) {
+      commitClips(
+        clipsRef.current.map((c) =>
+          c.flowCache ? { ...c, flowCache: undefined } : c,
+        ),
+      );
+      cleanupOrphanGenerated();
+    }
+  };
+
+  const resizeAll = async () => {
+    if (resizingRef.current.active || outputRef.current.status === "rendering")
+      return;
+    const target = { width: widthRef.current, height: heightRef.current };
+    const list = sourcesRef.current.filter(
+      (s) =>
+        s.status === "ready" &&
+        !s.generated &&
+        (s.width !== target.width || s.height !== target.height),
+    );
+    if (list.length === 0) return;
+    setResizing({ active: true, done: 0, total: list.length });
+    let okCount = 0;
+    try {
+      for (const item of list) {
+        const cur = sourcesRef.current.find((s) => s.id === item.id);
+        if (!cur) {
+          setResizing((prev) => ({ ...prev, done: prev.done + 1 }));
+          continue;
+        }
+        const ok = await enqueue(() => convertSource(item.id));
+        const after = sourcesRef.current.find((s) => s.id === item.id);
+        if (
+          ok &&
+          after &&
+          after.status === "ready" &&
+          after.width === target.width &&
+          after.height === target.height
+        ) {
+          okCount++;
+        }
+        setResizing((prev) => ({ ...prev, done: prev.done + 1 }));
+      }
+      toast(
+        okCount === list.length
+          ? `已按 ${target.width}×${target.height} 重新处理 ${okCount} 个素材`
+          : `已按 ${target.width}×${target.height} 重新处理 ${okCount}/${list.length} 个素材，失败项见素材卡`,
+      );
+    } finally {
+      setResizing({ active: false, done: 0, total: 0 });
+    }
+  };
+
+  // ---------- 光流 ----------
+  const checkFlow = async (opts?: { silent?: boolean }) => {
+    if (flowCheckingRef.current) return;
+    flowCheckingRef.current = true;
+    setFlowChecking(true);
+    try {
+      const health = await checkFlowHealth({ retry: !opts?.silent });
+      if (mountedRef.current) setFlowHealth(health);
+      if (!opts?.silent) {
+        toast(
+          health.ok
+            ? "WebGPU 光流引擎已就绪"
+            : `光流引擎不可用：${health.error ?? "请检查 WebGPU 支持"}`,
+        );
+      }
+    } finally {
+      flowCheckingRef.current = false;
+      if (mountedRef.current) setFlowChecking(false);
+    }
+  };
+
+  const addMediaFromBlob = async (
+    blob: Blob,
+    baseName: string,
+    opts?: { isCancelled?: () => boolean; onCreated?: (id: string) => void },
+  ) => {
+    const id = newId("m");
+    const name = uniqueMediaName(baseName);
+    const file = new File([blob], name, { type: "video/mp4" });
+    const source = createSource(file, name, id, true);
+    commitSources([...sourcesRef.current, source]);
+    opts?.onCreated?.(id);
+    await enqueue(() => prepareSource(id));
+    if (opts?.isCancelled?.()) {
+      removeSourceSilently(id);
+      throw new DOMException("已取消渲染", "AbortError");
+    }
+    const current = sourcesRef.current.find((s) => s.id === id);
+    if (
+      !current ||
+      current.status !== "ready" ||
+      current.pkts.length === 0
+    ) {
+      const detail =
+        current?.conversionErrorDetail ||
+        current?.conversionError ||
+        "光流结果转码失败";
+      removeSourceSilently(id);
+      throw new FlowRequestError(
+        "光流结果转码失败，请换一个素材或缩短区间后重试。",
+        detail,
+      );
+    }
+    return id;
   };
 
   const render = async () => {
-    if (!decoderConfig) return;
-    setIsRendering(true);
-    setRenderProgress(0);
-    setVideoSrc("");
-    setRenderError("");
+    if (clipsRef.current.length === 0) {
+      toast("先在链上添加至少一个片段");
+      return;
+    }
+    if (
+      renderRunRef.current ||
+      outputRef.current.status === "rendering" ||
+      outputRef.current.reencoding ||
+      resizingRef.current.active
+    ) {
+      return;
+    }
+    if (!canRender) {
+      toast(renderBlockReason || "当前无法渲染");
+      return;
+    }
+    if (!decoderConfigRef.current) {
+      updateOutput((prev) => ({
+        ...prev,
+        status: "error",
+        error: "素材尚未准备完成，请等素材就绪后再渲染。",
+        errorDetail: "",
+      }));
+      return;
+    }
+
+    const snapshotClips = clipsRef.current.map((c) => ({ ...c }));
+    const snapshotSources = sourcesRef.current.map((s) => ({ ...s }));
+    const widthSnap = widthRef.current;
+    const heightSnap = heightRef.current;
+    const decoderConfig = decoderConfigRef.current;
+    const prevResult = outputRef.current.result;
+    const prevVersion = prevResult?.version ?? 0;
+    const usedFlow = snapshotClips.some((c) => c.effect === "flow");
+    const flowSnapshot = snapshotClips.filter((c) => c.effect === "flow");
+
+    const run: RenderRun = { cancelled: false, abort: new AbortController() };
+    renderRunRef.current = run;
+    let lastPct = -1;
+    let lastStageKind = "";
+
+    const reportProgress = (
+      progress: number,
+      stage: string,
+      stageKind: "flow" | "write",
+      force = false,
+    ) => {
+      const clamped = Math.min(1, Math.max(0, progress));
+      const pct = Math.floor(clamped * 100);
+      // 只有整数百分比或阶段种类变化才 setState，长片段写入不会每包重渲染
+      if (!force && pct === lastPct && stageKind === lastStageKind) return;
+      lastPct = pct;
+      lastStageKind = stageKind;
+      updateOutput((prev) => ({
+        ...prev,
+        progress: Math.max(prev.progress, clamped),
+        stage,
+        stageKind,
+      }));
+    };
+
+    updateOutput((prev) => ({
+      ...prev,
+      status: "rendering",
+      progress: 0,
+      stage: usedFlow ? "准备光流计算…" : "准备写入 MP4…",
+      stageKind: usedFlow ? "flow" : "write",
+      usedFlow,
+      cancelling: false,
+      error: "",
+      errorDetail: "",
+      // 旧成片在成功前一直保留
+      result: prev.result,
+    }));
+    commitSelected("output");
+
+    const abortErr = () => new DOMException("已取消渲染", "AbortError");
+    const checkCancelled = () => {
+      if (run.cancelled) throw abortErr();
+    };
 
     try {
-      const flowPkts = await precomputeFlowClips();
-
-      const pktsByName = {} as Record<string, EncodedPacket[]>;
-      for (const media of mediasRef.current) {
-        pktsByName[media.name] = media.pkts;
+      const pktsById = new Map<string, EncodedPacket[]>();
+      const kfById = new Map<string, number[]>();
+      for (const s of snapshotSources) {
+        if (s.pkts.length > 0) {
+          pktsById.set(s.id, s.pkts);
+          kfById.set(s.id, s.keyframes.length ? s.keyframes : keyframesAt(s.pkts));
+        }
       }
+      const flowGen = new Map<string, string>();
+
+      if (usedFlow) {
+        reportProgress(0.005, "光流计算 · 检测 WebGPU…", "flow", true);
+        const health = await checkFlowHealth({ signal: run.abort.signal });
+        if (run.cancelled) throw abortErr();
+        if (mountedRef.current) setFlowHealth(getFlowHealth());
+        if (!health.ok) {
+          throw new FlowRequestError(
+            "光流引擎不可用，无法渲染光流片段。请使用支持 WebGPU 的浏览器，或把这些片段改成其他效果。",
+            health.detail ?? health.error ?? "",
+          );
+        }
+
+        const total = flowSnapshot.length;
+        const flowPhase = 0.6;
+        for (let idx = 0; idx < total; idx++) {
+          checkCancelled();
+          const clip = flowSnapshot[idx];
+          const source = snapshotSources.find((s) => s.id === clip.mediaId);
+          if (!source) {
+            throw new FlowRequestError(
+              `片段引用的素材「${clip.mediaId}」不存在，请重新选择素材。`,
+            );
+          }
+          if (!source.file) {
+            throw new FlowRequestError(
+              "光流片段引用的素材需要重新绑定文件后再渲染。",
+            );
+          }
+          const sig = flowSignature(clip, source, widthSnap, heightSnap);
+          const base = idx / total;
+          const share = 1 / total;
+
+          const cached = clip.flowCache?.signature === sig
+            ? clip.flowCache.generatedId
+            : undefined;
+          const cachedSource = cached
+            ? snapshotSources.find(
+                (s) =>
+                  s.id === cached &&
+                  s.status === "ready" &&
+                  s.pkts.length > 0 &&
+                  s.width === widthSnap &&
+                  s.height === heightSnap,
+              )
+            : undefined;
+          if (cachedSource) {
+            flowGen.set(clip.id, cachedSource.id);
+            pktsById.set(cachedSource.id, cachedSource.pkts);
+            kfById.set(
+              cachedSource.id,
+              cachedSource.keyframes.length
+                ? cachedSource.keyframes
+                : keyframesAt(cachedSource.pkts),
+            );
+            reportProgress(
+              flowPhase * (base + share * 0.95),
+              `光流计算 ${idx + 1}/${total} · 复用缓存`,
+              "flow",
+            );
+            continue;
+          }
+
+          reportProgress(
+            flowPhase * (base + share * 0.02),
+            `光流计算 ${idx + 1}/${total} · 准备素材…`,
+            "flow",
+          );
+          let blob: Blob;
+          try {
+            blob = await runFlowDatamoshLocal(
+              {
+                file: source.file,
+                inFrame: clip.from,
+                outFrame: clip.to,
+                reverse: clip.reverse === true,
+                width: source.width,
+                height: source.height,
+                fps: 30,
+                warpScale: clip.flowScale,
+                anchor: clip.flowAnchor,
+                window: clip.flowWindow,
+              },
+              {
+                signal: run.abort.signal,
+                onProgress: (p) => {
+                  checkCancelled();
+                  reportProgress(
+                    flowPhase * (base + share * p.fraction),
+                    `光流计算 ${idx + 1}/${total} · ${p.label}`,
+                    "flow",
+                  );
+                },
+              },
+            );
+          } catch (e) {
+            if (mountedRef.current) setFlowHealth(getFlowHealth());
+            throw e;
+          }
+          checkCancelled();
+
+          reportProgress(
+            flowPhase * (base + share),
+            `光流计算 ${idx + 1}/${total} · 生成光流素材…`,
+            "flow",
+          );
+          const baseName = source.name.replace(/\.[^.]+$/, "");
+          const generatedId = await addMediaFromBlob(
+            blob,
+            `${baseName}-光流${clip.from}-${clip.to}${clip.reverse ? "-倒放" : ""}.mp4`,
+            {
+              isCancelled: () => run.cancelled,
+              onCreated: (id) => {
+                run.activeGeneratedId = id;
+              },
+            },
+          );
+          run.activeGeneratedId = undefined;
+          checkCancelled();
+          const gen = sourcesRef.current.find((s) => s.id === generatedId);
+          if (!gen || gen.status !== "ready" || gen.pkts.length === 0) {
+            throw new FlowRequestError(
+              "光流结果转码失败，请换一个素材或缩短区间后重试。",
+              gen?.conversionErrorDetail || gen?.conversionError || "",
+            );
+          }
+          pktsById.set(gen.id, gen.pkts);
+          kfById.set(gen.id, keyframesAt(gen.pkts));
+          flowGen.set(clip.id, gen.id);
+
+          // 把缓存写回实时片段（仅当片段参数未在渲染期间被改动）
+          const liveClip = clipsRef.current.find((c) => c.id === clip.id);
+          const liveSource = liveClip
+            ? sourcesRef.current.find((s) => s.id === liveClip.mediaId)
+            : undefined;
+          if (
+            liveClip &&
+            liveSource &&
+            flowSignature(liveClip, liveSource, widthSnap, heightSnap) === sig
+          ) {
+            const oldGen = liveClip.flowCache?.generatedId;
+            patchClip(clip.id, {
+              flowCache: { signature: sig, generatedId: gen.id },
+            });
+            if (oldGen && oldGen !== gen.id) cleanupOrphanGenerated();
+          }
+
+          reportProgress(
+            flowPhase * (base + share),
+            `光流计算 ${idx + 1}/${total} · 完成`,
+            "flow",
+          );
+        }
+      }
+
+      // 构建输出包序列
+      checkCancelled();
+      const writeStart = usedFlow ? 0.6 : 0;
+      reportProgress(writeStart, "写入 MP4 · 准备帧序列…", "write", true);
+
       let nextTimestamp = 0;
-      const repkts = timeline
-        .flatMap((clip) =>
-          Array(clip.repeat)
-            .fill(null)
-            .map(() => clip),
-        )
-        .map((clip, i) => {
-          let sourceName = clip.name;
-          let indices: number[] = [];
-
-          if (clip.effect === "flow") {
-            // flow 片段已经转成普通素材，等价于「整段复制」
-            const generated = flowPkts[clip.id];
-            const genMedia = generated
-              ? mediasRef.current.find((m) => m.name === generated)
-              : undefined;
-            if (!genMedia) {
-              throw new Error(`光流片段「${clip.name}」没有生成结果`);
-            }
-            sourceName = genMedia.name;
-            indices = moshers.copy(0, genMedia.pkts.length);
-          } else {
-            switch (clip.effect) {
-              case "copy":
-                indices = moshers.copy(clip.from, clip.to);
-                break;
-              case "glide":
-                indices = moshers.glide(clip.from, clip.duration);
-                break;
-              case "stretch":
-                indices = moshers.stretch(clip.from, clip.to, clip.rate);
-                break;
-            }
+      const repkts: EncodedPacket[] = [];
+      const expanded = snapshotClips.flatMap((clip) =>
+        Array.from({ length: Math.max(1, clip.repeat) }, () => clip),
+      );
+      let packetIndex = 0;
+      for (let ci = 0; ci < expanded.length; ci++) {
+        checkCancelled();
+        const clip = expanded[ci];
+        let sourceId = clip.mediaId;
+        let indices: number[] = [];
+        if (clip.effect === "flow") {
+          const genId = flowGen.get(clip.id);
+          const genPkts = genId ? pktsById.get(genId) : undefined;
+          if (!genId || !genPkts) {
+            throw new FlowRequestError(
+              `光流片段「${clip.mediaId}」没有生成结果`,
+            );
           }
-
-          // First clip should start on a keyframe. If not the case, add the closest one.
-          if (i == 0 && clip.effect !== "flow") {
-            const kfis = keyframesAt(pktsByName[sourceName]);
-            if (!kfis.includes(indices[0])) {
-              const kfi = kfis.filter((i) => i < indices[0]).slice(-1)[0] ?? 0;
-              indices.unshift(kfi);
-            }
+          sourceId = genId;
+          indices = moshers.copy(0, genPkts.length);
+        } else {
+          switch (clip.effect) {
+            case "copy":
+              indices = moshers.copy(clip.from, clip.to, clip.reverse === true);
+              break;
+            case "glide":
+              indices = moshers.glide(clip.from, clip.duration);
+              break;
+            case "stretch":
+              indices = moshers.stretch(
+                clip.from,
+                clip.to,
+                clip.rate,
+                clip.reverse === true,
+              );
+              break;
           }
-          return { clip, indices, sourceName };
-        })
-        .flatMap(({ clip, indices, sourceName }) =>
-          indices.map((i) => ({ pkt: pktsByName[sourceName][i], clip })),
-        )
-        .filter(
-          ({ pkt, clip }, i) => i == 0 || pkt.type == "delta" || clip.keepKeys,
-        )
-        .map(({ pkt, clip }) => {
-          const rate = clip.effect === "stretch" ? clip.rate : 1;
+        }
+        const pkts = pktsById.get(sourceId);
+        if (!pkts) {
+          throw new FlowRequestError(
+            `片段引用的素材「${clip.mediaId}」没有可用的帧数据，请重试素材转换。`,
+          );
+        }
+        if (ci === 0 && clip.effect !== "flow") {
+          const kfis = kfById.get(sourceId) ?? [];
+          if (!kfis.includes(indices[0])) {
+            const kfi = kfis.filter((i) => i < indices[0]).slice(-1)[0] ?? 0;
+            indices.unshift(kfi);
+          }
+        }
+        const rate = clip.effect === "stretch" ? clip.rate : 1;
+        for (const idx of indices) {
+          const pkt = pkts[idx];
+          if (!pkt) continue;
+          const keep =
+            packetIndex === 0 || pkt.type === "delta" || clip.keepKeys;
+          packetIndex++;
+          if (!keep) continue;
           const duration = pkt.duration * rate;
           const timestamp = nextTimestamp;
           nextTimestamp += duration;
-          return new EncodedPacket(pkt.data, pkt.type, timestamp, duration);
-        });
-      setNbSamples(repkts.length);
+          repkts.push(
+            new EncodedPacket(pkt.data, pkt.type, timestamp, duration),
+          );
+        }
+      }
+      if (repkts.length === 0) {
+        throw new FlowRequestError(
+          "时间线没有生成任何帧，请检查片段区间与素材是否就绪。",
+        );
+      }
 
-      console.log("displaying...");
-      console.log(decoderConfig.codec); // wrong codec?...
       const source = new EncodedVideoPacketSource("avc");
-      const output = new Output({
+      const out = new Output({
         target: new BufferTarget(),
         format: new Mp4OutputFormat(),
       });
-      output.addVideoTrack(source);
-      output.start();
-      let i = 0;
-      while (i < repkts.length) {
-        const pkt = repkts[i];
-        await source.add(pkt, { decoderConfig });
-        setRenderProgress(i / repkts.length);
-        if (i % 100 == 0) {
-          await new Promise((r) => requestAnimationFrame(r));
+      out.addVideoTrack(source);
+      await out.start();
+      let wrote = 0;
+      try {
+        for (let i = 0; i < repkts.length; i++) {
+          checkCancelled();
+          await source.add(repkts[i], { decoderConfig });
+          wrote++;
+          const p = writeStart + (wrote / repkts.length) * (1 - writeStart);
+          reportProgress(p, `写入 MP4 · ${wrote}/${repkts.length} 帧`, "write");
+          if (i % 100 === 0) {
+            await new Promise((r) => requestAnimationFrame(r));
+          }
         }
-        i++;
+        await out.finalize();
+      } catch (e) {
+        if (out.state === "started") {
+          try {
+            await out.cancel();
+          } catch {
+            /* ignore */
+          }
+        }
+        throw e;
       }
-      await output.finalize();
 
-      setIsRendering(false);
-      setVideoSrc(
-        URL.createObjectURL(
-          new Blob([output.target.buffer!], { type: "video/mp4" }),
-        ),
+      checkCancelled();
+      const blob = new Blob([x(out.target.buffer)], { type: "video/mp4" });
+      const url = trackBlobUrl(URL.createObjectURL(blob));
+      const signature = timelineSignature(
+        widthSnap,
+        heightSnap,
+        snapshotClips,
+      );
+      const oldUrl = outputRef.current.result?.url;
+      const nextVersion = prevVersion + 1;
+      const result: OutputResult = {
+        version: nextVersion,
+        seconds: nextTimestamp,
+        frames: repkts.length,
+        width: widthSnap,
+        height: heightSnap,
+        clipCount: snapshotClips.length,
+        signature,
+        url,
+        createdAt: Date.now(),
+      };
+      updateOutput((prev) => ({
+        ...prev,
+        status: "done",
+        progress: 1,
+        stage: "完成",
+        stageKind: "",
+        cancelling: false,
+        result: { ...result, version: (prev.result?.version ?? 0) + 1 },
+        error: "",
+        errorDetail: "",
+      }));
+      if (oldUrl && oldUrl !== url) revokeBlobUrl(oldUrl);
+      toast(
+        `渲染完成 · 成片 v${nextVersion}（${formatSeconds(nextTimestamp)} 秒）`,
       );
     } catch (e) {
+      if (run.cancelled || isAbortError(e)) {
+        updateOutput((prev) => ({
+          ...prev,
+          status: "cancelled",
+          progress: 0,
+          stage: "",
+          stageKind: "",
+          cancelling: false,
+          error: "",
+          errorDetail: "",
+        }));
+        toast(
+          prevResult
+            ? "已取消渲染，上一次成片仍保留"
+            : "已取消渲染",
+        );
+        return;
+      }
       console.error(e);
-      setRenderError(`${e}`);
-      setIsRendering(false);
-      setRenderProgress(0);
-      setVideoSrc("");
+      const message =
+        e instanceof FlowRequestError
+          ? e.message
+          : friendlyRenderError(e);
+      const detail =
+        e instanceof FlowRequestError ? e.detail : errorMessageOf(e);
+      updateOutput((prev) => ({
+        ...prev,
+        status: "error",
+        progress: 0,
+        stage: "",
+        stageKind: "",
+        cancelling: false,
+        error: message,
+        errorDetail: detail,
+        // 旧成片保留
+        result: prev.result,
+      }));
+    } finally {
+      if (renderRunRef.current === run) renderRunRef.current = null;
     }
   };
 
-  const resize = async () => {
-    const target = targetSize.current;
-    // 一个接一个重转，避免同时开多个编码器把显卡/内存占满
-    for (const media of [...mediasRef.current]) {
-      if (media.width === target.width && media.height === target.height)
-        continue;
-      await enqueue(() => convert(media));
+  const cancelRender = () => {
+    const run = renderRunRef.current;
+    if (!run || run.cancelled) return;
+    run.cancelled = true;
+    run.abort.abort();
+    if (run.activeGeneratedId) {
+      pendingConversionCancels.current.add(run.activeGeneratedId);
     }
-  };
-
-  const updateTimeline = () => {
-    // fuck it. update everythang in place, but rebuild timeline on change time. also check for bounds and stuff.
-    timeline.forEach((clip, i) => {
-      const media = x(mediasRef.current.find((m) => m.name === clip.name));
-      clip.from = Math.max(clip.from, 0);
-      if (
-        clip.effect === "copy" ||
-        clip.effect === "stretch" ||
-        clip.effect === "flow"
-      ) {
-        clip.from = Math.min(clip.from, media.pkts.length - 1);
-        clip.to = Math.min(clip.to, media.pkts.length);
-        clip.to = Math.max(clip.to, clip.from + 1);
-      }
-
-      clip.warning = "";
-      // flow 片段会被整段重新编码，不依赖源关键帧，因此不需要这条提示
-      if (
-        clip.effect !== "flow" &&
-        i == 0 &&
-        media.pkts[clip.from]?.type !== "key"
-      ) {
-        clip.warning =
-          "片段不是从关键帧开始的，会自动补上最近的关键帧。";
-      }
-    });
-    setTimeline(timeline.map((clip) => ({ ...clip })));
+    updateOutput((prev) => ({
+      ...prev,
+      cancelling: true,
+      stage: "正在取消渲染…",
+    }));
   };
 
   const reEncode = async () => {
-    setIsRendering(true);
-    setRenderProgress(0);
-    setVideoSrc("");
-    setRenderError("");
+    const result = outputRef.current.result;
+    if (!result || !result.url) {
+      toast("还没有可重新编码的成片");
+      return;
+    }
+    if (outputRef.current.status === "rendering" || outputRef.current.reencoding)
+      return;
+    updateOutput((prev) => ({
+      ...prev,
+      reencoding: true,
+      reencodeProgress: 0,
+      reencodeError: "",
+      reencodeErrorDetail: "",
+    }));
+    let newUrl: string | null = null;
     try {
-      const canvas = new OffscreenCanvas(width, height);
+      const canvas = new OffscreenCanvas(result.width, result.height);
       const ctx = x(canvas.getContext("2d"));
       const source = new CanvasSource(canvas, {
         codec: reEncodeCodec,
@@ -856,727 +2037,1272 @@ export const V3 = () => {
       });
       const input = new Input({
         formats: ALL_FORMATS,
-        source: new UrlSource(videoSrc),
+        source: new UrlSource(result.url),
       });
       const sink = new VideoSampleSink(x(await input.getPrimaryVideoTrack()));
-      const output = new Output({
+      const out = new Output({
         format: new Mp4OutputFormat(),
         target: new BufferTarget(),
       });
-      output.addVideoTrack(source);
-      await output.start();
+      out.addVideoTrack(source);
+      await out.start();
       let i = 0;
+      let lastPct = -1;
       for await (const sample of sink.samples()) {
-        sample.draw(ctx, 0, 0, width, height);
+        sample.draw(ctx, 0, 0, result.width, result.height);
         await source.add(sample.timestamp);
         sample.close();
         i++;
-        setRenderProgress(i / nbSamples);
+        const total = Math.max(1, result.frames || i);
+        const pct = Math.min(100, Math.floor((i / total) * 100));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          updateOutput((prev) => ({
+            ...prev,
+            reencodeProgress: Math.max(
+              prev.reencodeProgress,
+              Math.min(1, i / total),
+            ),
+          }));
+        }
       }
-      await output.finalize();
-      setVideoSrc(URL.createObjectURL(new Blob([x(output.target.buffer)])));
+      await out.finalize();
+      const blob = new Blob([x(out.target.buffer)], { type: "video/mp4" });
+      newUrl = trackBlobUrl(URL.createObjectURL(blob));
+      const oldUrl = outputRef.current.result?.url;
+      updateOutput((prev) =>
+        prev.result
+          ? {
+              ...prev,
+              reencoding: false,
+              reencodeProgress: 0,
+              result: { ...prev.result, url: newUrl as string },
+            }
+          : { ...prev, reencoding: false, reencodeProgress: 0 },
+      );
+      if (oldUrl && oldUrl !== newUrl) revokeBlobUrl(oldUrl);
+      toast("重新编码完成，可下载新成片");
     } catch (e) {
       console.error(e);
-      setRenderError(`${e}`);
-      setVideoSrc("");
+      if (newUrl) revokeBlobUrl(newUrl);
+      updateOutput((prev) => ({
+        ...prev,
+        reencoding: false,
+        reencodeProgress: 0,
+        reencodeError: "换一个编码器或稍后重试",
+        reencodeErrorDetail: errorMessageOf(e),
+      }));
     }
-    setIsRendering(false);
-    setRenderProgress(0);
   };
 
-  const isMediaValid = (media: Media) =>
-    !media.conversionError &&
-    media.pkts.length &&
-    media.width === width &&
-    media.height === height;
+  const commitOutputEmpty = () => {
+    const empty = makeEmptyOutput();
+    outputRef.current = empty;
+    setOutput(empty);
+  };
 
-  /**
-   * 等比例缩放的基准比例：取第一个读到原始尺寸的素材。
-   * 竖拍视频也能正确换算（getDisplayWidth/Height 已经按旋转摆正）。
-   */
-  const aspectSource = medias.find(
-    (m) => m.nativeWidth > 0 && m.nativeHeight > 0,
+  const resetProject = (mode: "clear" | "new" = "clear") => {
+    const run = renderRunRef.current;
+    if (run) {
+      run.cancelled = true;
+      run.abort.abort();
+      renderRunRef.current = null;
+    }
+    for (const s of sourcesRef.current) {
+      if (s.status === "queued" || s.status === "converting") {
+        pendingConversionCancels.current.add(s.id);
+      }
+    }
+    for (const url of blobUrlsRef.current) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* ignore */
+      }
+    }
+    blobUrlsRef.current.clear();
+    fileHandleRef.current = null;
+    commitSources([]);
+    commitClips([]);
+    commitSelected(null);
+    commitOutputEmpty();
+    setResizing({ active: false, done: 0, total: 0 });
+    setWidth(1920);
+    setHeight(1080);
+    widthRef.current = 1920;
+    heightRef.current = 1080;
+    targetSizeRef.current = { width: 1920, height: 1080 };
+    setProjectName(DEFAULT_PROJECT_NAME);
+    projectNameRef.current = DEFAULT_PROJECT_NAME;
+    setCleanSignature(null);
+    cleanSignatureRef.current = null;
+    setProjectBanner(null);
+    setLastSavedAt("");
+    setDraftNotice(null);
+    setImportNotice("");
+    setFlowOpen(false);
+    clearDraftStorage();
+    toast(mode === "new" ? "已新建空白工程" : "已清除项目草稿");
+  };
+
+  const applyLoadedProject = (
+    state: ProjectState,
+    opts: {
+      fileName?: string;
+      handle?: FsFileHandle | null;
+      migratedFrom?: number;
+      warningCount?: number;
+    },
+  ) => {
+    const run = renderRunRef.current;
+    if (run) {
+      run.cancelled = true;
+      run.abort.abort();
+      renderRunRef.current = null;
+    }
+    for (const s of sourcesRef.current) {
+      if (s.status === "queued" || s.status === "converting") {
+        pendingConversionCancels.current.add(s.id);
+      }
+    }
+    for (const url of blobUrlsRef.current) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* ignore */
+      }
+    }
+    blobUrlsRef.current.clear();
+
+    const nextSources = state.sources.map(sourceFromProject);
+    const nextClips: ClipNode[] = state.clips.map((c) => ({ ...c }));
+    const nextResult = outputResultFromProject(state, nextClips.length);
+    const nextOutput = makeEmptyOutput();
+    nextOutput.result = nextResult;
+
+    widthRef.current = state.width;
+    heightRef.current = state.height;
+    targetSizeRef.current = { width: state.width, height: state.height };
+    projectNameRef.current = state.name;
+    outputRef.current = nextOutput;
+    commitSources(nextSources);
+    commitClips(nextClips);
+    commitSelected(state.selectedId);
+    setOutput(nextOutput);
+    setWidth(state.width);
+    setHeight(state.height);
+    setProjectName(state.name);
+    setResizing({ active: false, done: 0, total: 0 });
+    fileHandleRef.current = opts.handle ?? null;
+    const signature = projectSignature({
+      name: state.name,
+      width: state.width,
+      height: state.height,
+      sources: nextSources,
+      clips: nextClips,
+      selectedId: state.selectedId,
+      result: nextResult,
+    });
+    cleanSignatureRef.current = signature;
+    setCleanSignature(signature);
+    setImportNotice("");
+    setProjectBanner(null);
+    setFlowOpen(false);
+    setLastSavedAt("");
+    setDraftNotice({
+      kind: "opened",
+      projectName: state.name,
+      sourceCount: nextSources.length,
+      clipCount: nextClips.length,
+      ...(opts.fileName ? { fileName: opts.fileName } : {}),
+      ...(opts.migratedFrom !== undefined
+        ? { migratedFrom: opts.migratedFrom }
+        : {}),
+      ...(opts.warningCount ? { warningCount: opts.warningCount } : {}),
+    });
+  };
+
+  const loadProjectFromFile = async (
+    file: File,
+    opts?: { handle?: FsFileHandle | null },
+  ) => {
+    const result = await readAndParseProjectFile(file);
+    if (!result.ok) {
+      setDraftNotice(null);
+      setProjectBanner({
+        kind: "error",
+        message: `无法打开工程「${file.name}」：${result.error.message}`,
+        code: result.error.code,
+        ...(result.error.path ? { path: result.error.path } : {}),
+      });
+      toast("打开工程失败，当前内容未改动");
+      return false;
+    }
+    applyLoadedProject(result.parsed.state, {
+      fileName: result.fileName,
+      handle: opts?.handle ?? null,
+      migratedFrom: result.parsed.migratedFrom,
+      warningCount: result.parsed.warnings.length,
+    });
+    toast(`已打开工程「${result.parsed.state.name}」`);
+    return true;
+  };
+
+  const requestNewProject = () => {
+    if (!hasProjectContent && !isDirty) {
+      resetProject("new");
+      return;
+    }
+    setModal({
+      title: "新建工程？",
+      body: isDirty
+        ? "当前工程有未保存的改动，新建工程会清空当前编辑内容。"
+        : "新建工程会清空当前编辑内容。",
+      confirmText: "新建工程",
+      danger: true,
+      onConfirm: () => {
+        setModal(null);
+        resetProject("new");
+      },
+    });
+  };
+
+  const requestOpenProject = () => {
+    const doOpen = async () => {
+      setModal(null);
+      setProjectBanner(null);
+      const picked = await openProjectWithPicker();
+      if (picked.ok) {
+        await loadProjectFromFile(picked.file, { handle: picked.handle });
+        return;
+      }
+      if (picked.cancelled) return;
+      if (picked.unsupported) {
+        openProjectInputRef.current?.click();
+        return;
+      }
+      if (picked.error) {
+        setDraftNotice(null);
+        setProjectBanner({
+          kind: "error",
+          message: `无法打开工程文件：${picked.error.message}`,
+          code: picked.error.code,
+          ...(picked.error.path ? { path: picked.error.path } : {}),
+        });
+      }
+    };
+    if (isDirty) {
+      setModal({
+        title: "打开其他工程？",
+        body: "当前工程有未保存的改动，打开其他工程会覆盖当前编辑内容。确定继续？",
+        confirmText: "继续打开",
+        danger: true,
+        onConfirm: () => {
+          setModal(null);
+          void doOpen();
+        },
+      });
+    } else {
+      void doOpen();
+    }
+  };
+
+  const saveProject = async (saveAs: boolean) => {
+    const input = buildProjectInput();
+    const result = await saveProjectWithFileSystem({
+      input,
+      handle: fileHandleRef.current,
+      saveAs,
+    });
+    if (!result.ok) {
+      if (result.cancelled) return;
+      setProjectBanner({
+        kind: "error",
+        message: `保存工程失败：${projectErrorText(result.error)}`,
+        code: result.error.code,
+        ...(result.error.path ? { path: result.error.path } : {}),
+      });
+      toast("保存工程失败");
+      return;
+    }
+    if (result.method === "fsa" && result.handle) {
+      fileHandleRef.current = result.handle;
+    }
+    const signature = projectSignature(input);
+    cleanSignatureRef.current = signature;
+    setCleanSignature(signature);
+    if (result.method === "download") {
+      setProjectBanner({
+        kind: "info",
+        message:
+          result.notice ??
+          `已下载「${result.fileName}」；下载方式无法保证原子覆盖原工程文件。`,
+      });
+      toast(`已下载工程文件：${result.fileName}`);
+    } else {
+      setProjectBanner(null);
+      toast(`已保存工程文件：${result.fileName}`);
+    }
+  };
+  saveProjectRef.current = (saveAs: boolean) => {
+    void saveProject(saveAs);
+  };
+
+  const handleDroppedProjectFile = (
+    file: File,
+    opts?: { onSettled?: (opened: boolean) => void },
+  ) => {
+    const openIt = async () => {
+      const opened = await loadProjectFromFile(file, { handle: null });
+      opts?.onSettled?.(opened);
+    };
+    if (isDirty) {
+      setModal({
+        title: "打开这个工程文件？",
+        body: "当前工程有未保存的改动，打开工程文件会覆盖当前编辑内容。确定继续？",
+        confirmText: "继续打开",
+        danger: true,
+        onConfirm: () => {
+          setModal(null);
+          void openIt();
+        },
+        onCancel: () => opts?.onSettled?.(false),
+      });
+    } else {
+      void openIt();
+    }
+  };
+  handleDroppedProjectRef.current = handleDroppedProjectFile;
+
+  const onProjectFileInput = (
+    evt: React.ChangeEvent<HTMLInputElement, HTMLInputElement>,
+  ) => {
+    const file = evt.target.files?.[0];
+    evt.target.value = "";
+    if (!file) return;
+    void loadProjectFromFile(file, { handle: null });
+  };
+
+  const requestReset = () => {
+    if (!hasDraftContent && width === 1920 && height === 1080) return;
+    setModal({
+      title: "清空当前项目？",
+      body: "会移除全部素材、片段和成片结果，并清除本地草稿。",
+      confirmText: "清空项目",
+      danger: true,
+      onConfirm: () => {
+        setModal(null);
+        resetProject("clear");
+      },
+    });
+  };
+
+  // ---------- 生命周期 ----------
+  useEffect(() => {
+    mountedRef.current = true;
+    void checkFlow({ silent: true });
+    const onFocus = () => {
+      if (!flowCheckingRef.current) void checkFlow({ silent: true });
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      mountedRef.current = false;
+      window.removeEventListener("focus", onFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const clearDrag = () => {
+      dragDepthRef.current = 0;
+      setDragKind(null);
+    };
+    const onDragEnter = (evt: DragEvent) => {
+      if (!dataTransferHasFiles(evt.dataTransfer)) return;
+      evt.preventDefault();
+      dragDepthRef.current += 1;
+      setDragKind(dragKindOf(evt.dataTransfer));
+    };
+    const onDragOver = (evt: DragEvent) => {
+      if (!dataTransferHasFiles(evt.dataTransfer)) return;
+      evt.preventDefault();
+      try {
+        if (evt.dataTransfer) evt.dataTransfer.dropEffect = "copy";
+      } catch {
+        /* ignore */
+      }
+      if (dragDepthRef.current <= 0) dragDepthRef.current = 1;
+      const kind = dragKindOf(evt.dataTransfer);
+      setDragKind((prev) => {
+        if (prev === kind) return prev;
+        // 具体类型优先于兜底 any，避免不同事件之间提示来回跳
+        if (prev && prev !== "any" && kind === "any") return prev;
+        return kind;
+      });
+    };
+    const onDragLeave = (evt: DragEvent) => {
+      if (dragDepthRef.current <= 0) return;
+      const nextTarget = evt.relatedTarget as Node | null;
+      if (!nextTarget) {
+        clearDrag();
+        return;
+      }
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setDragKind(null);
+    };
+    const onDrop = (evt: DragEvent) => {
+      const files = filesFromDataTransfer(evt.dataTransfer);
+      // 只拦截文件拖放：避免视频/工程被浏览器直接打开或跳走，
+      // 同时保留文本拖进输入框、内部拖拽排序等默认行为。
+      if (files.length > 0 || dataTransferHasFiles(evt.dataTransfer)) {
+        evt.preventDefault();
+        try {
+          if (evt.dataTransfer) evt.dataTransfer.dropEffect = "copy";
+        } catch {
+          /* ignore */
+        }
+      }
+      clearDrag();
+      if (files.length === 0) return;
+      const projectFiles = files.filter((f) => isProjectFileName(f.name));
+      const otherFiles = files.filter((f) => !isProjectFileName(f.name));
+      if (projectFiles.length > 0) {
+        if (projectFiles.length > 1) {
+          toast(
+            `一次只能打开一个工程文件，已忽略另外 ${projectFiles.length - 1} 个工程文件`,
+          );
+        }
+        handleDroppedProjectRef.current(projectFiles[0], {
+          onSettled: () => {
+            if (otherFiles.length > 0) importFilesRef.current(otherFiles);
+          },
+        });
+        return;
+      }
+      importFilesRef.current(files);
+    };
+    const onDragEnd = () => clearDrag();
+    const onWindowBlur = () => clearDrag();
+    const onVisibilityChange = () => {
+      if (document.hidden) clearDrag();
+    };
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("dragend", onDragEnd);
+    window.addEventListener("blur", onWindowBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("dragend", onDragEnd);
+      window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!hasDraftContent) {
+      clearDraftStorage();
+      return;
+    }
+    if (draftTimerRef.current) return;
+    draftTimerRef.current = window.setTimeout(() => {
+      draftTimerRef.current = null;
+      if (writeDraftToStorage() && mountedRef.current) {
+        setLastSavedAt(formatNow());
+      }
+    }, 450);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    sources,
+    clips,
+    width,
+    height,
+    selectedId,
+    projectName,
+    output.result,
+    output.status,
+    hasDraftContent,
+  ]);
+
+  useEffect(() => {
+    if (!hasDraftContent && !isDirty) return;
+    const handler = (evt: BeforeUnloadEvent) => {
+      writeDraftToStorage();
+      evt.preventDefault();
+      evt.returnValue = "";
+      return "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasDraftContent, isDirty]);
+
+  useEffect(
+    () => () => {
+      if (draftTimerRef.current) {
+        window.clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = null;
+      }
+      const run = renderRunRef.current;
+      if (run) {
+        run.cancelled = true;
+        run.abort.abort();
+      }
+      for (const s of sourcesRef.current) {
+        if (s.status === "queued" || s.status === "converting") {
+          pendingConversionCancels.current.add(s.id);
+        }
+      }
+      if (sourcesRef.current.length > 0 || clipsRef.current.length > 0) {
+        writeDraftToStorage();
+      }
+      for (const url of blobUrlsRef.current) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          /* ignore */
+        }
+      }
+      blobUrlsRef.current.clear();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
-  const baseAspect = aspectSource
-    ? aspectSource.nativeWidth / aspectSource.nativeHeight
-    : width / height;
 
-  // H.264 要求偶数边长，奇数宽高会编码失败，所以换算结果都对齐到偶数
-  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
-  /** 固定宽，按比例算高 */
-  const fitWidth = (w: number) => {
-    const nw = even(w);
-    setWidth(nw);
-    setHeight(even(nw / baseAspect));
-  };
-  /** 固定高，按比例算宽 */
-  const fitHeight = (h: number) => {
-    const nh = even(h);
-    setHeight(nh);
-    setWidth(even(nh * baseAspect));
-  };
+  useEffect(() => {
+    const onKeyDown = (evt: KeyboardEvent) => {
+      if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "s") {
+        evt.preventDefault();
+        saveProjectRef.current(evt.shiftKey);
+        return;
+      }
+      if (evt.key === "Escape") {
+        setFlowOpen(false);
+        setModal(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
-  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-  const aspectLabel = (() => {
-    if (!aspectSource) {
-      const d = gcd(width, height) || 1;
-      return `${width / d}:${height / d}（还没有素材，先按当前分辨率）`;
-    }
-    const d = gcd(aspectSource.nativeWidth, aspectSource.nativeHeight) || 1;
-    return `${aspectSource.nativeWidth / d}:${aspectSource.nativeHeight / d}（取自 ${aspectSource.name}）`;
-  })();
+  useEffect(() => {
+    if (!flowOpen) return;
+    const onDown = (evt: MouseEvent) => {
+      if (
+        flowWrapRef.current &&
+        !flowWrapRef.current.contains(evt.target as Node)
+      ) {
+        setFlowOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [flowOpen]);
 
-  return (
-    <div className="v3">
-      <section>
-        <h1 className="section-heading">素材</h1>
-        <div className="section-body">
-          <div className="inline-space">
-            <span>分辨率</span>
-            <NumberInput value={width} onChange={setWidth} min={1} />
-            x
-            <NumberInput value={height} onChange={setHeight} min={1} />
-            <button
-              disabled={height === 480}
-              title="固定高 480，按素材比例算宽"
-              onClick={() => fitHeight(480)}
-            >
-              480p
-            </button>
-            <button
-              disabled={height === 1080}
-              title="固定高 1080，按素材比例算宽"
-              onClick={() => fitHeight(1080)}
-            >
-              1080p
-            </button>
-            <button
-              disabled={height === 2160}
-              title="固定高 2160，按素材比例算宽"
-              onClick={() => fitHeight(2160)}
-            >
-              4K
-            </button>
-            <button
-              onClick={() => {
-                setWidth(height);
-                setHeight(width);
-              }}
-            >
-              宽高互换
-            </button>
-          </div>
+  const downloadName = `datamosh_${width}x${height}_${new Date()
+    .toLocaleDateString("sv")
+    .replaceAll("-", "")}_${new Date()
+    .toLocaleTimeString("sv")
+    .replaceAll(":", "")}.mp4`;
 
-          <div className="inline-space">
-            <span>等比例缩放</span>
-            <span>固定宽</span>
-            <NumberInput
-              value={presetWidth}
-              onChange={setPresetWidth}
-              min={2}
-              step={2}
-            />
-            <button
-              title="宽度固定为这个值，高度按素材比例算"
-              onClick={() => fitWidth(presetWidth)}
-            >
-              缩放
-            </button>
-            <span>固定高</span>
-            <NumberInput
-              value={presetHeight}
-              onChange={setPresetHeight}
-              min={2}
-              step={2}
-            />
-            <button
-              title="高度固定为这个值，宽度按素材比例算"
-              onClick={() => fitHeight(presetHeight)}
-            >
-              缩放
-            </button>
-          </div>
+  const steps = [
+    {
+      done: userSources.length > 0,
+      active: userSources.length === 0,
+      name: "① 导入素材",
+      desc: "添加视频；坏文件不影响其他素材",
+    },
+    {
+      done: clips.length > 0,
+      active: userSources.length > 0 && clips.length === 0,
+      name: "② 串成片段链",
+      desc: "接到链尾 / 插入 / ↑↓ 重排 / 节点内调参",
+    },
+    {
+      done: false,
+      active: clips.length > 0,
+      name: "③ 渲染成片",
+      desc: "进度可见、可取消、旧成片保留",
+    },
+  ];
 
-          <div className="hint">
-            当前素材比例 {aspectLabel}，目标 {width}×{height}。
-            缩放只改目标尺寸，点「重新处理」才真的重转；整段按
-            cover 铺满，比例不同的素材会被裁掉多出来的边。
-          </div>
+  const stepsHtml = (
+    <div className="steps">
+      {steps.map((s, i) => (
+        <div
+          key={s.name}
+          className={`step ${s.done ? "is-done" : ""} ${
+            s.active && !s.done ? "is-active" : ""
+          }`}
+        >
+          <span className="step-num">{String(i + 1).padStart(2, "0")}</span>
+          <span className="step-name">{s.name.replace(/^[①②③]\s*/, "")}</span>
+          <span className="step-desc">{s.desc}</span>
+        </div>
+      ))}
+    </div>
+  );
 
-          <div className="inline-space">
-            <span>按当前分辨率重新处理全部视频</span>
-            <button
-              onClick={resize}
-              disabled={
-                !medias.some(
-                  (media) => media.width !== width || media.height !== height,
-                )
-              }
-            >
-              重新处理
-            </button>
-          </div>
+  const anyBusySource = sources.some(
+    (s) => s.status === "queued" || s.status === "converting",
+  );
 
-          <div className="inline-space">
-            <span>添加视频</span>
+  const openFlowSteps = () => setFlowOpen(true);
+
+  const renderStage = () => {
+    if (clips.length > 0) {
+      return (
+        <div className="chain">
+          {clips.map((clip, idx) => {
+            const source = sources.find((s) => s.id === clip.mediaId);
+            return (
+              <Fragment key={clip.id}>
+                <ClipNodeCard
+                  clip={clip}
+                  index={idx}
+                  clipCount={clips.length}
+                  source={source}
+                  sources={sources}
+                  width={width}
+                  height={height}
+                  selected={selectedId === clip.id}
+                  flowOnline={flowOnline}
+                  flowChecking={flowChecking}
+                  flowReason={flowReason}
+                  onSelect={(id) => commitSelected(id)}
+                  onEffect={setEffect}
+                  onParam={updateClipParam}
+                  onKeepKeys={toggleKeepKeys}
+                  onReverse={toggleReverse}
+                  onMediaChange={changeClipMedia}
+                  onMove={moveClip}
+                  onDuplicate={duplicateClip}
+                  onDelete={deleteClip}
+                  onCheckFlow={() => void checkFlow()}
+                  onShowFlowSteps={openFlowSteps}
+                />
+                <div className="connector">
+                  <button
+                    type="button"
+                    className="conn-insert"
+                    disabled={!firstReady}
+                    title={
+                      firstReady
+                        ? "在这个位置插入一个复制帧片段"
+                        : "先添加可用素材"
+                    }
+                    onClick={() => insertClipAt(idx + 1)}
+                  >
+                    ＋ 插入
+                  </button>
+                </div>
+              </Fragment>
+            );
+          })}
+          <OutputNodeView
+            width={width}
+            height={height}
+            clips={clips}
+            sources={sources}
+            selected={selectedId === "output"}
+            output={output}
+            flowOnline={flowOnline}
+            flowChecking={flowChecking}
+            flowReason={flowReason}
+            mismatchedCount={mismatchedSources.length}
+            unboundCount={unboundSources.length}
+            resizing={resizing}
+            canRender={canRender}
+            renderBlockReason={renderBlockReason}
+            reEncodeCodec={reEncodeCodec}
+            onReEncodeCodecChange={setReEncodeCodec}
+            downloadName={downloadName}
+            onSelect={() => commitSelected("output")}
+            onResolutionChange={changeResolution}
+            onResizeAll={() => void resizeAll()}
+            onRender={() => void render()}
+            onCancelRender={cancelRender}
+            onReencode={() => void reEncode()}
+            onCheckFlow={() => void checkFlow()}
+            onShowFlowSteps={openFlowSteps}
+            onRebindFiles={requestRebindGlobal}
+          />
+          <div className="add-node-row">
             <button
               type="button"
+              className="add-node-btn"
+              disabled={!firstReady}
+              onClick={() => firstReady && addClipFromSource(firstReady.id)}
+            >
+              ＋ 添加片段节点
+            </button>
+            <span className="muted">
+              {firstReady
+                ? "默认取第一个可用素材，可在节点里换"
+                : "没有可用素材，先在左侧添加或重试"}
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    if (userSources.length === 0) {
+      return (
+        <div className="empty-card" id="emptyDrop">
+          <div className="empty-icon" aria-hidden="true">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="5" width="7" height="6" rx="1.5" />
+              <rect x="14" y="13" width="7" height="6" rx="1.5" />
+              <path d="M10 8h2.5a1.5 1.5 0 0 1 1.5 1.5V13" />
+              <path d="M6.5 11v3.5A1.5 1.5 0 0 0 8 16h6" />
+            </svg>
+          </div>
+          <h2 className="empty-title">一条链，从素材到成片</h2>
+          <p className="empty-copy">
+            素材在左边，片段像卡片一样串成一条链，参数直接写在卡片里。不需要在画布上拖线、缩放找节点——插入、重排、调参都在链上完成。
+          </p>
+          {stepsHtml}
+          <div className="empty-actions">
+            <button
+              type="button"
+              className="btn primary big"
               onClick={() => fileInputRef.current?.click()}
             >
-              选择文件
+              ＋ 添加视频
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="video/*"
-              multiple
-              onChange={onUpload}
-              hidden
-            />
           </div>
-
-          {importNotice && <div className="text-warning">{importNotice}</div>}
-
-          {medias.length == 0 && (
-            <div className="text-info">
-              还没有素材，点击上方按钮添加，或直接把视频拖进页面
-            </div>
-          )}
+          <div className="empty-foot">
+            也可以点左上角「添加视频」或把视频拖进页面任意处
+          </div>
         </div>
+      );
+    }
 
-        <div className="card-list">
-          {medias.map((media) => (
-            <div
-              key={media.name}
-              className={
-                "card " +
-                (media.isConverting
-                  ? "is-busy"
-                  : media.conversionError
-                    ? "is-error"
-                    : media.width !== width ||
-                        media.height !== height ||
-                        media.pkts.length === 0
-                      ? "is-warning"
-                      : "")
-              }
-            >
-              <img
-                src={media.poster}
-                className="poster"
-                style={{
-                  aspectRatio: media.width / media.height,
-                }}
-              />
-              <div>
-                <div>{media.name}</div>
-                {media.isConverting ? (
-                  <>
-                    <div style={{ display: "flex", gap: "8px" }}>
-                      <progress value={media.conversionProgress} />
-                      <span>
-                        {media.stage || "正在处理…"}(
-                        {(media.conversionProgress * 100).toFixed(0)}%)
-                      </span>
-                    </div>
-                    <div>
-                      <button
-                        onClick={() => {
-                          // 打上取消标记：正在转码的会在循环里退出，
-                          // 还在排队的轮到自己时直接跳过
-                          pendingConversionCancels.current.add(media.name);
-                          if (!media.started) {
-                            // 还没开始，先把界面上的进度条收掉，免得白等
-                            updateMedia(media.name, {
-                              isConverting: false,
-                              conversionProgress: 0,
-                              stage: "",
-                            });
-                          }
-                        }}
-                      >
-                        取消提取
-                      </button>
-                    </div>
-                  </>
-                ) : media.conversionError ? (
-                  <div className="text-error">{media.conversionError}</div>
-                ) : media.pkts.length === 0 ? (
-                  <>
-                    <div className="text-warning">尚未提取帧数据</div>
-                    <div>
-                      <button
-                        onClick={async () => {
-                          // 清掉之前取消留下的标记，否则会立刻又退出
-                          pendingConversionCancels.current.delete(media.name);
-                          await enqueue(() => convert(media));
-                        }}
-                      >
-                        提取帧数据
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="meta">{`${media.pkts.length} 帧 · ${(media.pkts.length * (media.pkts[0]?.duration ?? 0)).toFixed(2)} 秒`}</div>
-                    <div className="meta">{`关键帧：${keyframesAt(media.pkts).join(", ")}`}</div>
-                    <div className="inline-space">
-                      <span>{`尺寸 ${media.width}x${media.height}`}</span>
-                      {media.width === width && media.height == height ? (
-                        <span className="text-success">匹配</span>
-                      ) : (
-                        <span className="text-warning">需重新处理</span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-              <div className="card-actions">
-                <button
-                  onClick={() => {
-                    // 正在转码也允许删：先登记取消，再从列表里拿掉
-                    if (media.isConverting)
-                      pendingConversionCancels.current.add(media.name);
-                    setTimeline(
-                      timeline.filter((clip) => clip.name !== media.name),
-                    );
-                    commitMedias(
-                      mediasRef.current.filter((m) => m.name !== media.name),
-                    );
-                    URL.revokeObjectURL(media.url);
-                    if (media.poster.startsWith("blob:"))
-                      URL.revokeObjectURL(media.poster);
-                  }}
-                >
-                  删除
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section>
-        <h1 className="section-heading">时间线</h1>
-        <div className="section-body">
-          {medias.length === 0 && (
-            <div className="text-info">请先添加素材，再创建时间线</div>
-          )}
-          {timeline.length === 0 && (
-            <div className="text-info">时间线里还没有片段</div>
-          )}
-          {timeline.length > 0 && (
-            <div className="clip-list">
-              {timeline.map((clip, clipIndex) => {
-                const media = medias.find((media) => media.name === clip.name)!;
-
-                return (
-                  <div
-                    key={clip.id}
-                    className={"card" + (clip.warning ? " is-warning" : "")}
-                  >
-                    <div className="clip-video">
-                      <TimedVideo
-                        src={media.url}
-                        time={clip.previewFrame * media.pkts[0].duration}
-                        style={{
-                          aspectRatio: width / height,
-                          objectFit: "cover",
-                        }}
-                      />
-                      <input
-                        type="range"
-                        value={clip.from}
-                        onChange={(evt) => {
-                          clip.from = evt.target.valueAsNumber;
-                          clip.previewFrame = clip.from;
-                          updateTimeline();
-                        }}
-                        min={0}
-                        max={media.pkts.length - 1}
-                      />
-                      {(clip.effect === "copy" ||
-                        clip.effect === "stretch" ||
-                        clip.effect === "flow") && (
-                        <input
-                          type="range"
-                          value={clip.to}
-                          onChange={(evt) => {
-                            clip.to = evt.target.valueAsNumber;
-                            clip.previewFrame = clip.to;
-                            updateTimeline();
-                          }}
-                          min={0}
-                          max={media.pkts.length - 1}
-                        />
-                      )}
-                    </div>
-                    <div className="clip-controls">
-                      <div className="inline-space">
-                        <span>素材</span>
-                        <select
-                          value={clip.name}
-                          onChange={(evt) => {
-                            clip.name = evt.target.value;
-                            updateTimeline();
-                          }}
-                        >
-                          {medias.filter(isMediaValid).map((media) => (
-                            <option key={media.name} value={media.name}>
-                              {media.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="inline-space">
-                        <span>效果</span>
-                        <select
-                          value={clip.effect}
-                          onChange={(evt) => {
-                            clip.effect = evt.target.value as Clip["effect"];
-                            updateTimeline();
-                          }}
-                        >
-                          <option value={"copy"}>复制帧</option>
-                          <option value={"glide"}>滞留帧</option>
-                          <option value={"stretch"}>变速拉伸</option>
-                          <option value={"flow"}>光流推移</option>
-                        </select>
-                      </div>
-                      <EffectDoc effect={clip.effect} />
-                      <div className="inline-space">
-                        {clip.effect === "copy" && (
-                          <>
-                            <span>从第</span>
-                            <NumberInput
-                              value={clip.from}
-                              onChange={(from) => {
-                                clip.from = from;
-                                clip.previewFrame = clip.from;
-                                updateTimeline();
-                              }}
-                              max={media.pkts.length - 1}
-                            />
-                            <span>帧，到第</span>
-                            <NumberInput
-                              value={clip.to}
-                              onChange={(to) => {
-                                clip.to = to;
-                                clip.previewFrame = clip.to;
-                                updateTimeline();
-                              }}
-                              max={media.pkts.length - 1}
-                            />
-                            <span>帧</span>
-                          </>
-                        )}
-                        {clip.effect === "glide" && (
-                          <>
-                            <span>第</span>
-                            <NumberInput
-                              value={clip.from}
-                              onChange={(from) => {
-                                clip.from = from;
-                                clip.previewFrame = clip.from;
-                                updateTimeline();
-                              }}
-                              max={media.pkts.length - 1}
-                            />
-                            <span>帧重复</span>
-                            <NumberInput
-                              value={clip.duration}
-                              onChange={(duration) => {
-                                clip.duration = duration;
-                                updateTimeline();
-                              }}
-                            />
-                            <span>次</span>
-                          </>
-                        )}
-                        {clip.effect === "flow" && (
-                          <>
-                            <span>从第</span>
-                            <NumberInput
-                              value={clip.from}
-                              onChange={(from) => {
-                                clip.from = from;
-                                clip.previewFrame = clip.from;
-                                updateTimeline();
-                              }}
-                              max={media.pkts.length - 1}
-                            />
-                            <span>帧，到第</span>
-                            <NumberInput
-                              value={clip.to}
-                              onChange={(to) => {
-                                clip.to = to;
-                                clip.previewFrame = clip.to;
-                                updateTimeline();
-                              }}
-                              max={media.pkts.length - 1}
-                            />
-                            <span>帧</span>
-                          </>
-                        )}
-                        {clip.effect === "stretch" && (
-                          <>
-                            <span>从第</span>
-                            <NumberInput
-                              value={clip.from}
-                              onChange={(from) => {
-                                clip.from = from;
-                                clip.previewFrame = clip.from;
-                                updateTimeline();
-                              }}
-                              max={media.pkts.length - 1}
-                            />
-                            <span>帧，到第</span>
-                            <NumberInput
-                              value={clip.to}
-                              onChange={(to) => {
-                                clip.to = to;
-                                clip.previewFrame = clip.to;
-                                updateTimeline();
-                              }}
-                              max={media.pkts.length - 1}
-                            />
-                            <span>帧，变速倍率</span>
-                            <NumberInput
-                              value={clip.rate}
-                              onChange={(rate) => {
-                                clip.rate = rate;
-                                updateTimeline();
-                              }}
-                              step={0.01}
-                              min={0.01}
-                            />
-                          </>
-                        )}
-                      </div>
-                      {clip.effect === "flow" && (
-                        <>
-                          <div className="inline-space">
-                            <span>推移倍率</span>
-                            <NumberInput
-                              value={clip.flowScale ?? 0.65}
-                              onChange={(v) => {
-                                clip.flowScale = v;
-                                updateTimeline();
-                              }}
-                              step={0.05}
-                              min={0}
-                            />
-                            <span>锁定镜头</span>
-                            <NumberInput
-                              value={clip.flowAnchor ?? 1}
-                              onChange={(v) => {
-                                clip.flowAnchor = v;
-                                updateTimeline();
-                              }}
-                              step={0.1}
-                              min={0}
-                            />
-                            <span>时窗</span>
-                            <NumberInput
-                              value={clip.flowWindow ?? 2}
-                              onChange={(v) => {
-                                clip.flowWindow = v;
-                                updateTimeline();
-                              }}
-                              min={1}
-                            />
-                          </div>
-                        </>
-                      )}
-                      <div className="inline-space">
-                        <span>整个片段重复</span>
-                        <NumberInput
-                          value={clip.repeat}
-                          onChange={(repeat) => {
-                            clip.repeat = repeat;
-                            updateTimeline();
-                          }}
-                          min={1}
-                        />
-                        <span>次</span>
-                      </div>
-                      <label className="inline-space">
-                        <input
-                          type="checkbox"
-                          checked={clip.keepKeys}
-                          onChange={(evt) => {
-                            clip.keepKeys = evt.target.checked;
-                            updateTimeline();
-                          }}
-                        />
-                        <span>保留关键帧</span>
-                      </label>
-                      <div className="text-warning">{clip.warning}</div>
-                    </div>
-                    <div className="card-actions">
-                      <button
-                        onClick={() => {
-                          timeline.splice(
-                            clipIndex - 1,
-                            2,
-                            timeline[clipIndex],
-                            timeline[clipIndex - 1],
-                          );
-                          updateTimeline();
-                        }}
-                        disabled={clipIndex === 0}
-                      >
-                        上移
-                      </button>
-                      <button
-                        onClick={() => {
-                          timeline.splice(clipIndex, 1);
-                          updateTimeline();
-                        }}
-                      >
-                        删除
-                      </button>
-                      <button
-                        onClick={() => {
-                          timeline.splice(
-                            clipIndex,
-                            2,
-                            timeline[clipIndex + 1],
-                            timeline[clipIndex],
-                          );
-                          updateTimeline();
-                        }}
-                        disabled={clipIndex === timeline.length - 1}
-                      >
-                        下移
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <div>
-            {medias.length > 0 && medias.every(isMediaValid) && (
+    if (!firstReady) {
+      return (
+        <div className="empty-card">
+          <div className="empty-icon" aria-hidden="true">
+            ⏳
+          </div>
+          <h2 className="empty-title">
+            {anyBusySource
+              ? "正在准备素材…"
+              : unboundSources.length > 0
+                ? "素材等待重新绑定"
+                : "还没有可用素材"}
+          </h2>
+          <p className="empty-copy">
+            {anyBusySource
+              ? "正在读取封面、转换编码，就绪后即可接到链上。一个坏素材不会阻塞其他素材。"
+              : unboundSources.length > 0
+                ? "刷新后视频文件需要重新选择才能继续；请点左栏素材卡的「重新选择文件」或下方按钮。"
+                : "当前素材都失败了。可以重试、删除，或再添加一个视频。"}
+          </p>
+          <div className="empty-actions">
+            {unboundSources.length > 0 ? (
               <button
-                onClick={() => {
-                  setTimeline([
-                    ...timeline,
-                    {
-                      id: Math.random(),
-                      name: medias[0].name,
-                      effect: "copy",
-                      from: 0,
-                      to: medias[0].pkts.length,
-                      rate: 0.5,
-                      duration: 100,
-                      warning: "",
-                      previewFrame: 0,
-                      repeat: 1,
-                      keepKeys: false,
-                      flowScale: 0.65,
-                      flowAnchor: 1,
-                      flowWindow: 2,
-                    },
-                  ]);
-                }}
+                type="button"
+                className="btn primary"
+                onClick={requestRebindGlobal}
               >
-                添加片段
+                重新绑定文件
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                ＋ 添加视频
               </button>
             )}
           </div>
         </div>
-      </section>
+      );
+    }
 
-      <section>
-        <h1 className="section-heading">导出</h1>
+    return (
+      <div className="empty-card">
+        {stepsHtml}
+        <div className="empty-icon" aria-hidden="true">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </div>
+        <h2 className="empty-title">素材已就绪，把它接到链上</h2>
+        <p className="empty-copy">
+          每个片段节点 = 一段素材 + 一个效果 + 一组参数。链尾的「输出节点」会自动汇总时长并负责渲染。
+        </p>
+        <div className="empty-actions">
+          <button
+            type="button"
+            className="btn primary big"
+            onClick={() => addClipFromSource(firstReady.id)}
+          >
+            用「{firstReady.name}」添加第一个片段
+          </button>
+        </div>
+        <div className="empty-foot">
+          也可以在左侧素材卡上点「＋ 接到链尾」
+        </div>
+      </div>
+    );
+  };
 
-        <div className="section-body">
-          <div className="inline-space">
+  return (
+    <div className="v3">
+      <header className="v3-topbar">
+        <div className="brand">
+          <span className="logo">▲</span>
+          datamoshhhhh
+          <span className="tag">节点链</span>
+        </div>
+        <div className="project-bar" aria-label="工程操作">
+          <input
+            className="project-name-input"
+            aria-label="工程名"
+            title="工程名（用作导出文件名）"
+            value={projectName}
+            maxLength={120}
+            onChange={(evt) =>
+              setProjectName(evt.target.value.slice(0, 120))
+            }
+            onBlur={() => {
+              if (!projectName.trim()) setProjectName(DEFAULT_PROJECT_NAME);
+            }}
+          />
+          <span
+            className={`save-chip ${isDirty ? "dirty" : "clean"}`}
+            data-save-state={isDirty ? "dirty" : "clean"}
+          >
+            {isDirty ? "未保存" : "已保存"}
+          </span>
+          <div className="project-actions">
             <button
-              className="primary"
-              title="把时间线渲染成一个可下载的 mp4 视频"
-              onClick={render}
-              disabled={
-                isRendering ||
-                timeline.length === 0 ||
-                medias.some((m) => m.width !== width || m.height !== height)
-              }
+              type="button"
+              className="btn small"
+              onClick={requestNewProject}
             >
-              渲染视频
+              新建
             </button>
-            {videoSrc && (
+            <button
+              type="button"
+              className="btn small"
+              onClick={requestOpenProject}
+            >
+              打开
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              title="保存工程文件（Ctrl+S）"
+              onClick={() => void saveProject(false)}
+            >
+              保存
+            </button>
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() => void saveProject(true)}
+            >
+              另存为
+            </button>
+          </div>
+        </div>
+        <div className="draft-status">
+          {hasDraftContent
+            ? lastSavedAt
+              ? `草稿已自动保存 · ${lastSavedAt}`
+              : "编辑自动保存"
+            : "新项目 · 编辑自动保存"}
+        </div>
+        <div className="top-actions">
+          {hasDraftContent && (
+            <button
+              type="button"
+              className="btn ghost small"
+              title="清空当前项目并重置为空白项目"
+              onClick={requestReset}
+            >
+              清空项目
+            </button>
+          )}
+          <div className="flow-wrap" ref={flowWrapRef}>
+            <button
+              type="button"
+              className={`flow-pill ${
+                flowChecking ? "checking" : flowOnline ? "up" : "down"
+              }`}
+              aria-haspopup="true"
+              aria-expanded={flowOpen}
+              onClick={() => setFlowOpen((v) => !v)}
+            >
+              <span className="flow-dot" />
+              <span>
+                {flowChecking
+                  ? "光流引擎 · 检测中…"
+                  : flowOnline
+                    ? "光流引擎 · 已就绪"
+                    : "光流引擎 · 不可用"}
+              </span>
+            </button>
+            {flowOpen && (
+              <div
+                className="popover"
+                role="dialog"
+                aria-label="光流引擎状态"
+              >
+                <div className="pop-head">
+                  <strong>光流引擎（浏览器内 WebGPU）</strong>
+                  <span
+                    className={`badge ${
+                      flowChecking ? "neutral" : flowOnline ? "ok" : "neutral"
+                    }`}
+                  >
+                    {flowChecking
+                      ? "检测中…"
+                      : flowOnline
+                        ? "可用"
+                        : "不可用"}
+                  </span>
+                </div>
+                <p className="pop-copy">
+                  只有「光流推移」效果需要它。稠密光流推理和推移合成都在本机浏览器里用 WebGPU 完成，不再依赖 Python 后端；复制帧 / 滞留帧 / 变速拉伸随时可以渲染。
+                </p>
+                <div className="pop-status">
+                  {flowChecking
+                    ? "正在检测 WebGPU 与显卡适配器…"
+                    : flowOnline
+                      ? `WebGPU 可用 · ${flowHealth?.device ?? "浏览器显卡"} · ${
+                          flowHealth?.modelState === "ready"
+                            ? "光流模型已加载（已缓存）"
+                            : flowHealth?.modelState === "loading"
+                              ? `光流模型加载中 ${Math.round((flowHealth.modelProgress || 0) * 100)}%`
+                              : "光流模型将在首次渲染时懒加载"
+                        }`
+                      : `不可用 · ${flowHealth?.error ?? "当前浏览器不支持 WebGPU"}`}
+                </div>
+                {!flowOnline && !flowChecking && (
+                  <div className="pop-steps">
+                    1) 使用支持 WebGPU 的桌面版 Chrome / Edge
+                    <br />
+                    2) 确认浏览器与显卡驱动已启用硬件加速
+                    <br />
+                    3) 回到这里点「重新检测」；模型会在首次渲染光流时加载
+                  </div>
+                )}
+                {!flowOnline && flowHealth?.detail && (
+                  <details className="media-detail">
+                    <summary>技术详情</summary>
+                    <div>{sanitizeDetail(flowHealth.detail)}</div>
+                  </details>
+                )}
+                <div className="pop-actions">
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={flowChecking}
+                    onClick={() => void checkFlow()}
+                  >
+                    重新检测
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small primary"
+                    onClick={() => setFlowOpen(false)}
+                  >
+                    关闭
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {draftNotice && (
+        <div
+          className={`draft-banner ${draftNotice.kind === "corrupt" ? "corrupt" : draftNotice.kind === "restored" && draftNotice.fromBackup ? "recovered" : draftNotice.kind === "opened" ? "opened" : ""}`}
+        >
+          <div>
+            {draftNotice.kind === "corrupt" ? (
               <>
-                <button
-                  title="重新编码输出，以避免兼容性问题与渲染错误"
-                  onClick={reEncode}
-                >
-                  重新编码
-                </button>
-                <select
-                  title="重新编码使用的编码器"
-                  value={reEncodeCodec}
-                  onChange={(evt) =>
-                    setReEncodeCodec(evt.target.value as VideoCodec)
-                  }
-                >
-                  {VIDEO_CODECS.map((codec) => (
-                    <option key={codec} value={codec}>
-                      {codec}
-                    </option>
-                  ))}
-                </select>
+                检测到上次草稿，但内容已损坏，无法恢复。
+                {draftNotice.message ? `（${draftNotice.message}）` : ""}
               </>
-            )}
-            {timeline.length === 0 && (
-              <span className="text-info">时间线为空</span>
-            )}
-            {medias.some((m) => m.width !== width || m.height !== height) && (
-              <span className="text-warning">
-                有素材的尺寸与导出分辨率不一致
-              </span>
-            )}
-            {flowHealth && !flowHealth.ok && (
-              <span className="text-warning">
-                光流后端未启动（{flowHealth.error}）
-              </span>
-            )}
-            {isRendering && (
+            ) : draftNotice.kind === "opened" ? (
               <>
-                <progress value={renderProgress} />
-                <span>正在渲染…({(renderProgress * 100).toFixed(0)}%)</span>
+                已打开工程「{draftNotice.projectName}」：
+                {draftNotice.sourceCount} 个素材、{draftNotice.clipCount} 个片段。
+                {draftNotice.fileName
+                  ? `（文件：${draftNotice.fileName}）`
+                  : ""}
+                {draftNotice.migratedFrom !== undefined
+                  ? ` 已从旧版格式（schema v${draftNotice.migratedFrom}）升级到 schema v1。`
+                  : ""}
+                {draftNotice.warningCount
+                  ? ` 已忽略或修正 ${draftNotice.warningCount} 条未知/越界字段提示。`
+                  : ""}
+                {unboundSources.length > 0
+                  ? ` 还有 ${unboundSources.length} 个素材需要重新绑定文件；可点「重新绑定文件」按同名自动匹配，或在素材卡上逐个选择。`
+                  : draftNotice.sourceCount > 0
+                    ? " 素材文件已全部重新绑定。"
+                    : ""}
+                {output.result?.restoredNoFile
+                  ? " 上次成片只恢复了记录，文件需重新渲染后才能下载。"
+                  : ""}
+              </>
+            ) : draftNotice.fromBackup ? (
+              <>
+                当前草稿已损坏
+                {draftNotice.backupReason
+                  ? `（${draftNotice.backupReason}）`
+                  : ""}
+                ，已回退到上一份自动保存的草稿：
+                {draftNotice.sourceCount} 个素材、{draftNotice.clipCount} 个片段。
+                {draftNotice.migratedFrom !== undefined
+                  ? " 已从旧版草稿格式升级到 schema v1。"
+                  : ""}
+                {unboundSources.length > 0
+                  ? " 刷新后视频文件需要重新选择才能继续渲染。"
+                  : " 素材文件已全部重新绑定。"}
+                {output.result?.restoredNoFile
+                  ? " 上次成片只恢复了记录，文件需重新渲染后才能下载。"
+                  : ""}
+              </>
+            ) : (
+              <>
+                已恢复上次草稿：{draftNotice.sourceCount} 个素材、
+                {draftNotice.clipCount} 个片段。
+                {draftNotice.migratedFrom !== undefined
+                  ? " 已从旧版草稿格式升级到 schema v1。"
+                  : ""}
+                {unboundSources.length > 0
+                  ? " 刷新后视频文件需要重新选择才能继续渲染。"
+                  : " 素材文件已全部重新绑定。"}
+                {output.result?.restoredNoFile
+                  ? " 上次成片只恢复了记录，文件需重新渲染后才能下载。"
+                  : ""}
               </>
             )}
           </div>
-
-          {videoSrc && (
-            <>
-              <div className="inline-space">
-                <a
-                  className="link-button primary"
-                  href={videoSrc}
-                  download={`Supermosh_${new Date().toLocaleDateString("sv")}_${new Date().toLocaleTimeString("sv").replaceAll(":", "-")}.mp4`}
+          <div className="draft-banner-actions">
+            {(draftNotice.kind === "restored" ||
+              draftNotice.kind === "opened") &&
+              unboundSources.length > 0 && (
+                <button
+                  type="button"
+                  className="btn small primary"
+                  onClick={requestRebindGlobal}
                 >
-                  下载视频
-                </a>
-              </div>
-              <video
-                className="render-preview"
-                src={videoSrc}
-                controls
-                autoPlay
-                muted
-                loop
-              />
-            </>
-          )}
-
-          {renderError && <div className="text-error">{renderError}</div>}
+                  重新绑定文件
+                </button>
+              )}
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() => setDraftNotice(null)}
+            >
+              知道了
+            </button>
+          </div>
         </div>
-      </section>
-      {isDragging && (
-        <div className="v3-drop-overlay">松开即可添加视频</div>
       )}
+
+      {projectBanner && (
+        <div
+          className={`draft-banner project-banner ${projectBanner.kind === "error" ? "corrupt" : ""}`}
+          data-error-code={projectBanner.code ?? ""}
+        >
+          <div>{projectBanner.message}</div>
+          <div className="draft-banner-actions">
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() => setProjectBanner(null)}
+            >
+              知道了
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="workspace">
+        <SourceShelf
+          width={width}
+          height={height}
+          sources={sources}
+          selectedClip={selectedClip}
+          importNotice={importNotice}
+          onAddClick={() => fileInputRef.current?.click()}
+          onAddClip={(id) => addClipFromSource(id)}
+          onInsertAfterSelected={insertClipAfterSelected}
+          onDelete={requestDeleteSource}
+          onRetry={retrySource}
+          onRebind={requestRebind}
+        />
+
+        <main className="stage" aria-label="节点链">
+          <div className="stage-head">
+            <div>
+              <div className="stage-title">
+                节点链{" "}
+                <span className="muted stage-sub-inline">
+                  · 顺序即渲染顺序
+                </span>
+              </div>
+              <div className="stage-sub">
+                自动布局 · 连线由系统维护，插入 / ↑↓ 即可重排 · 不需要手工接线
+              </div>
+            </div>
+          </div>
+          {renderStage()}
+        </main>
+
+        <Inspector
+          selectedClip={selectedClip}
+          selectedIndex={selectedIndex}
+          clips={clips}
+          sources={sources}
+          width={width}
+          height={height}
+          selectedId={selectedId}
+          output={output}
+          flowOnline={flowOnline}
+          flowChecking={flowChecking}
+          flowReason={flowReason}
+          canRender={canRender}
+          renderBlockReason={renderBlockReason}
+          downloadName={downloadName}
+          onSelectOutput={() => {
+            commitSelected("output");
+            window.requestAnimationFrame(() => {
+              document
+                .querySelector('[data-node="output"]')
+                ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            });
+          }}
+          onMove={moveClip}
+          onDuplicate={duplicateClip}
+          onDelete={deleteClip}
+          onEffect={setEffect}
+          onCheckFlow={() => void checkFlow()}
+          onShowFlowSteps={openFlowSteps}
+          onRender={() => void render()}
+        />
+      </div>
+
+      {modal && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(evt) => {
+            if (evt.target === evt.currentTarget) {
+              const onCancel = modal.onCancel;
+              setModal(null);
+              onCancel?.();
+            }
+          }}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modalTitle"
+          >
+            <h2 id="modalTitle">{modal.title}</h2>
+            <p>{modal.body}</p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  const onCancel = modal.onCancel;
+                  setModal(null);
+                  onCancel?.();
+                }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className={`btn small ${modal.danger ? "danger" : "primary"}`}
+                onClick={modal.onConfirm}
+              >
+                {modal.confirmText}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dragKind && (
+        <div className="v3-drop-overlay" data-drop-kind={dragKind}>
+          {dropHintOf(dragKind)}
+        </div>
+      )}
+
+      <div className="toast-wrap" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast">
+            {t.msg}
+          </div>
+        ))}
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/*"
+        multiple
+        onChange={onUpload}
+        hidden
+      />
+      <input
+        ref={rebindInputRef}
+        type="file"
+        accept="video/*"
+        multiple
+        onChange={onRebindInput}
+        hidden
+      />
+      <input
+        ref={openProjectInputRef}
+        type="file"
+        accept=".json,.dmproj,application/json"
+        onChange={onProjectFileInput}
+        hidden
+      />
     </div>
   );
 };
+
+const friendlyRenderError = (e: unknown) => {
+  const raw = errorMessageOf(e);
+  if (/没有可用的帧数据|没有生成任何帧/i.test(raw))
+    return "时间线没有生成可用的帧，请检查片段区间与素材是否就绪。";
+  return "渲染失败，请检查素材与片段设置后重试。";
+};
+
